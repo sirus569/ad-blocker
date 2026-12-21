@@ -7,7 +7,7 @@
   extension JavaScript passes `node --check` (skipped when Node isn't installed).
 - The root settings.json and the extension's settings.json agree.
 - Smoke test: starts server.py on a free port with a temporary data folder,
-  checks /health and that the shipped logo templates were seeded, then stops it.
+  checks /health, the seeded logo templates, /status and /events, then stops it.
 
 Exits non-zero on the first kind of failure it finds. Standard library only.
 """
@@ -120,6 +120,11 @@ def smoke_test():
         got = len(get(port, '/templates')['templates'])
         if got != seeds:
             fail(f'server lists {got} logo templates, expected the {seeds} shipped ones')
+        st = get(port, '/status')
+        if not st.get('ok') or not {'detector', 'tv', 'lead_s', 'breaks'} <= set(st):
+            fail(f'/status is missing fields: {st}')
+        if not get(port, '/events?since=0').get('ok'):
+            fail('/events did not answer ok')
     finally:
         proc.terminate()
         out, _ = proc.communicate(timeout=5)

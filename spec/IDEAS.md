@@ -4,7 +4,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 | # | Idea | Status | Added |
 |---|---|---|---|
-| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | Planned, waiting on answers | 2026-10-24 |
+| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | In progress (step 2 of 8) | 2026-10-24 |
 | 3 | [Add trivia questions from a phone](#3-add-trivia-questions-from-a-phone) | Idea, needs a spec decision | 2026-10-24 |
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
@@ -14,43 +14,48 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 ## 1. Control app for non-technical users
 
-**Goal:** one icon to start everything, and one screen that shows whether it's working, so nobody needs a Terminal.
+**Goal:** one icon to start everything, and one screen that shows whether it's working, so nobody needs a terminal.
 
-**Approach:** `apps/control/control.py` (Python standard library only, like `server.py`) on `127.0.0.1:8786`. It starts `server.py` as a child process, launches both Chromes, and serves a dashboard page that opens in a Chrome `--app` window (no tabs or address bar). Same code on Mac and Ubuntu. Rejected: Tkinter (Ubuntu needs `python3-tk`; old Tk on the Mac), Electron/Qt (big dependencies, packaging and signing).
+**Approach:** `apps/control/`, its own app: a **FastAPI** backend (Python, dependencies through **uv**) and a **React + TypeScript** dashboard built with **Vite** (`apps/control/web/`). It starts the server as a child process, launches both Chromes, and serves the dashboard, which opens in a Chrome `--app` window (no tabs or address bar). Port from `settings.json`: prod **8786**, dev **8796**. `server.py` stays standard library only; the control app is a separate process, so its dependencies can't take down covering. Rejected: stdlib + vanilla JS (hard to grow), Tkinter (Ubuntu needs `python3-tk`; old Tk on the Mac), Electron/Qt (big dependencies, packaging and signing).
 
 **Dashboard:**
-- **Server:** Running / Stopped, **Start**, big red **Stop** (= the kill switch, like Ctrl+C today). Log-only mode under "Advanced".
-- **Launch Chromes:** opens TV Chrome and detector Chrome with the same flags and the same "already running without `--disable-gpu`" warning as `scripts/launch-chromes-ubuntu.sh`.
+- **Server:** Running / Stopped, **Start**, big red **Stop** (= the kill switch, like Ctrl+C today). Stop also closes the detector Chrome. Log-only mode under "Advanced".
+- **Launch Chromes:** opens TV Chrome and detector Chrome with the same profiles, flags and "already running without `--disable-gpu`" warning as `scripts/launch-chromes-ubuntu.sh`.
 - **Detector card:** connected (seconds since last report), capture running, channel, program, logo (Learning / Found / None).
 - **Logo picture:** a 16:9 outline with the chosen corner highlighted and the learned mask pixels drawn in place, from the saved template (`GET /template?name=<program>`: `corner`, `w`, `h`, `cropW`, `cropH`, `mask`).
-- **TV card:** connected, channel, "at live" / "channel mismatch" warnings, covered right now.
+- **TV card:** connected, channel, "at live" / "channel mismatch" warnings, in a break right now.
 - **Lead:** large "4:32 ahead", green / amber / red, with "pause the TV to rebuild it" when low.
 - **Checklist:** the README's "Each time" steps tick green as the server confirms them. **Start capture** (detector popup) and **Start** (TV popup) stay manual: Chrome allows tab capture only after a real click on the extension.
-- **Log, two tabs:** *Pretty* (plain events: "Commercial started at 1:05:03", "Back to the game (2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything `server.py` prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to the data folder's `logs/console-<time>.log`.
+- **Log, two tabs:** *Pretty* (from the server's `GET /events`: "Commercial started at 1:05:03", "Back to the game at 1:07:23 (commercial 2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything the server prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to the data folder's `logs/console-<time>.log`.
 
-**Changes to existing code:**
-- `server.py`: add `GET /status` (detector, TV, lead, breaks as JSON). Today this exists only inside the printed status line.
-- Run the server as `python3 -u`: most `print` calls don't flush, so piped output would arrive late.
-- Endpoints in `control.py` that start or stop processes accept only same-origin JSON POSTs (like the review API), so a web page can't stop the server.
+**How it fits together:**
+- The backend reads the server's `GET /status` and `GET /events` itself and passes them on, so the dashboard only ever talks to the control app's own origin (no CORS changes on the server).
+- The server runs as `python3 -u`, so piped output arrives at once.
+- Endpoints that start or stop processes accept only same-origin JSON POSTs (like the review API), so a web page can't stop the server.
+- **Closing the dashboard window leaves everything running.** The control app keeps running in the background; opening the icon again finds it (port in use) and just opens a new window.
+- Install grows two steps: `uv sync --frozen` for the backend and `npm ci && npm run build` for the dashboard, run on the ThinkPad from the tag. `just check` adds the backend tests, `tsc` and the UI build.
 - Keep `scripts/launch-chromes-ubuntu.sh` as a fallback.
-- README: "Easy start" section, command-line steps under "Advanced". SPEC: new section.
 
-**Phases:**
-1. `control.py` + `/status` + dashboard (start/stop, launch, status cards, both logs). Test on Ubuntu with the real Chromes and `--fake-break`.
-2. Logo picture from the saved template.
-3. Desktop launchers: Ubuntu app-grid entry (`.desktop` + icon, via an install script) and a Mac `Kid Ad Shield.app`.
-4. *(optional)* Live detector thumbnail like the debug page: the extension posts a small JPEG to the server every few seconds while the dashboard is open (extension change + server endpoint).
-5. First-time setup screen: Chrome 116+ found, copy the extension path, create and color the detector profile, Mac Spaces setting.
+**Steps** (each checked and committed before the next):
+1. Server: `GET /status` (the status line as data) and `GET /events` (plain-words event list). *Done 2026-12-21.*
+2. Backend scaffold: `apps/control/` as a uv project, `control_port` in `settings.json`, `just control`. Supervises the server (start, stop, log-only), keeps the raw log, passes on status and events. Tests with pytest.
+3. Dashboard scaffold: Vite + React + TypeScript in `apps/control/web/`, served by the backend; `just control` runs both in dev. **Needs Node on the ThinkPad** (`sudo snap install node --classic --channel=24/stable`).
+4. Dashboard: server controls, detector and TV cards, lead, checklist, both logs.
+5. Chrome launching from the control app; Stop also closes the detector Chrome.
+6. Install, check and release support for the control app; then the Ubuntu app-grid entry (`.desktop` + icon).
+7. Logo picture from the saved template.
+8. Docs: README "Easy start" (command lines under "Advanced"), SPEC section, CLAUDE.md. Then this idea moves to SPEC.
+Later, if wanted: a first-time setup screen (Chrome 116+ found, extension path, detector profile).
 
-**Limits:** on Wayland (Ubuntu default) the app can't position windows; the TV window is still dragged to the TV. Macs don't ship Python 3 (first run prompts for Apple's Command Line Tools). An unsigned `.app` must be allowed once in System Settings → Privacy & Security. Mac parts can't be tested on the Ubuntu laptop.
+**Limits:** on Wayland (Ubuntu default) the app can't position windows; the TV window is still dragged to the TV.
 
-**Open questions** (recommended answer first):
-1. Closing the dashboard window: **stops the server** after a 10 s grace (a reload doesn't count) / server keeps running until Stop.
-2. Stop button: **leaves both Chromes open** / also closes the detector Chrome.
-3. Live thumbnail (phase 4): **skip for now** / include.
-4. Mac: tested on a real Mac with an unsigned `.app` / Ubuntu only for now.
-5. Log-only mode: **under "Advanced"** / on the main screen.
-
+**Decisions** (2026-12-21):
+1. Stack: **FastAPI + React/TypeScript (Vite)**, dependencies through uv and npm.
+2. Closing the dashboard window **leaves the server running** until Stop.
+3. Stop **also closes the detector Chrome**.
+4. Mac: **dev only** (the control app runs there for development); no Mac `.app`.
+5. Live detector thumbnail: **skipped for now**.
+6. Log-only mode: **under "Advanced"**.
 ---
 
 ## 3. Add trivia questions from a phone

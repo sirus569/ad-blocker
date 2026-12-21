@@ -19,6 +19,7 @@ folder is never written to. Review breaks at http://127.0.0.1:<port>/review.
 """
 import argparse
 import atexit
+import collections
 import json
 import math
 import os
@@ -109,6 +110,37 @@ def trivia_items():
     return out
 
 
+class Events:
+    """Recent things that happened, in plain words, for the control app's log
+    (GET /events?since=N). Each event: seq, at (wall time), level (info /
+    warning / error), kind, text, and kind-specific fields. Kept in memory only;
+    the console and logs/ keep their own record."""
+    MAX = 500
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.items = collections.deque(maxlen=self.MAX)
+        self.seq = 0
+
+    def add(self, kind, text, level='info', **fields):
+        with self.lock:
+            self.seq += 1
+            self.items.append({'seq': self.seq, 'at': time.time(), 'level': level,
+                               'kind': kind, 'text': text, **fields})
+
+    def since(self, seq):
+        with self.lock:
+            return {'ok': True, 'seq': self.seq, 'events': [e for e in self.items if e['seq'] > seq]}
+
+
+EVENTS = Events()
+
+
+def mins_secs(sec):
+    m, s = divmod(int(round(sec)), 60)
+    return f'{m} min {s} s' if m else f'{s} s'
+
+
 def read_settings():
     """This copy's settings.json: env, server_port, data_dir (relative to ROOT)."""
     with open(SETTINGS_FILE) as f:
@@ -178,6 +210,7 @@ def put_template(d):
         except OSError:
             pass
         print(f'[template] removed "{name}"')
+        EVENTS.add('template_removed', f'Forgot the {name.strip()} logo', program=name.strip())
         return {'ok': True}
     if not valid_template(t):
         return {'ok': False, 'error': 'bad template'}
@@ -187,6 +220,7 @@ def put_template(d):
         json.dump({'name': name.strip(), 'saved_at': time.time(), 'template': t}, f)
     os.replace(tmp, p)
     print(f'[template] saved "{name}" (corner {t["corner"]}, {len(t["mask"])} px)')
+    EVENTS.add('template_saved', f'Learned the {name.strip()} logo', program=name.strip())
     return {'ok': True}
 
 
@@ -274,6 +308,7 @@ class State:
             return fn(*args)
         except sqlite3.Error as e:
             print(f'[db] error: {e}')
+            EVENTS.add('db_error', f'Could not save to the database: {e}', level='error')
             return None
 
     def load(self):
@@ -379,6 +414,8 @@ class State:
         tv_id = next(g['id'] for g in tv_breaks(chan[:i + 1]) if b['start_ref'] in g['parts'])
         line = f"break {b['id']}  joined to break {prev['id']}, the TV covers them as break {tv_id} ({why})"
         print(f"[break] JOIN  {line}", flush=True)
+        EVENTS.add('break_joined', 'The logo came back only briefly: the TV covers both commercials as one',
+                   channel=b['channel'], break_id=b['id'], joined_to=prev['id'])
         if not b.get('fake'):
             stamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             self.append(self.break_log, f"{stamp}  ch={b['channel']}  {line}\n")
@@ -427,6 +464,9 @@ class State:
                 changed = True
                 if stuck:
                     print(f"[break] discarded stuck open break {b['id']} ch={b['channel']}")
+                    EVENTS.add('break_discarded', f'Dropped a commercial whose end never came '
+                               f'(over {OPEN_MAX_S // 60} min)', level='warning',
+                               channel=b['channel'], break_id=b['id'])
                     self._db(self.db.discard, key)
         return changed
 
@@ -445,6 +485,8 @@ class State:
                                 'confirmed_at': time.time(), 'fake': True}
             self.next_id += 1
             print(f"[fake] break ch={ch} {clock(start)} -> {clock(end) if end else 'open'}")
+            EVENTS.add('break_fake', f"Test commercial {clock(start)} -> {clock(end) if end else 'open'}",
+                       channel=ch, break_id=self.next_id - 1, start_ref=start, end_ref=end)
             self.log_join(self.breaks[key])
         self.pending_fake = []
 
@@ -496,12 +538,17 @@ class State:
             b.update(channel=ch, start_ref=start, end_ref=end, confirmed_at=time.time())
             if new and end is None:
                 print(f"[break] OPEN  id={b['id']} ch={ch} start {clock(start)} (ref {start:.1f})")
+                EVENTS.add('break_open', f"Commercial started at {hms(start - self.origin(ch, start))}",
+                           channel=ch, program=prog, break_id=b['id'], start_ref=start)
                 if not b.get('fake'):
                     self.log_break(b, closed=False)
                 self.log_join(b)
             elif end is not None and was_open:
                 print(f"[break] CLOSE id={b['id']} ch={ch} {clock(start)} -> {clock(end)} "
                       f"({end - start:.0f}s)")
+                EVENTS.add('break_close', f"Back to the game at {hms(end - self.origin(ch, start))} "
+                           f"(commercial {mins_secs(end - start)})", channel=ch, program=prog,
+                           break_id=b['id'], start_ref=start, end_ref=end)
                 if not b.get('fake'):
                     self.log_break(b, closed=True)
             return {'ok': True, 'id': b['id']}
@@ -530,31 +577,60 @@ class State:
                                 'parts': [p + off for p in g['parts']]})
         return {'ok': True, 'detector_alive': alive, 'breaks': out}
 
-    def status_line(self):
+    def status(self):
+        """Everything the status line shows, as data (GET /status, for the control app).
+        detector / tv are null until that side has reported this session."""
         now = time.time()
         with self.lock:
             det, tv = self.det, self.tv
             det_ok = bool(det) and now - det['recv'] <= HEARTBEAT_S and det['capture_ok']
             tv_ok = bool(tv) and now - tv['recv'] <= HEARTBEAT_S
-            parts = [f"detector {'✓' if det_ok else '✗'}"]
-            if det:
-                parts.append(f"ch={det['channel']} prog=\"{det.get('program', '')}\" logo {det['logo']}")
-            parts.append(f"  tv {'✓' if tv_ok else '✗'}")
-            if tv:
-                parts.append(f"ch={tv['channel']}")
             d_ref, t_ref = self.now_ref(det, now), self.now_ref(tv, now)
-            if det_ok and tv_ok and d_ref is not None and t_ref is not None:
-                lead = int(d_ref - t_ref)
-                sign = '-' if lead < 0 else ''
-                parts.append(f" lead {sign}{abs(lead) // 60}:{abs(lead) % 60:02d}")
-            if tv_ok and tv.get('at_live'):
-                parts.append(' TV AT LIVE (no lead)')
-            if det_ok and tv_ok and det['channel'] != tv['channel']:
-                parts.append(' channel mismatch')
-            n_open = sum(1 for b in self.breaks.values() if b['end_ref'] is None)
-            parts.append(f" breaks {len(self.breaks)} ({n_open} open)")
-            if self.log_only:
-                parts.append(' [log-only]')
+            lead = int(d_ref - t_ref) if det_ok and tv_ok and d_ref is not None and t_ref is not None else None
+            in_break = False
+            if tv and t_ref is not None:
+                chan = sorted((b for b in self.breaks.values() if b['channel'] == tv['channel']),
+                              key=lambda x: x['start_ref'])
+                in_break = any(g['start_ref'] <= t_ref and (g['end_ref'] is None or t_ref < g['end_ref'])
+                               for g in tv_breaks(chan))
+            return {
+                'ok': True,
+                'env': ENV,
+                'log_only': self.log_only,
+                'detector': None if not det else {
+                    'ok': det_ok, 'age_s': round(now - det['recv'], 1), 'capture_ok': det['capture_ok'],
+                    'channel': det['channel'], 'program': det.get('program', ''), 'logo': det['logo'],
+                    'at_live': det['at_live'], 'paused': det['paused']},
+                'tv': None if not tv else {
+                    'ok': tv_ok, 'age_s': round(now - tv['recv'], 1), 'channel': tv['channel'],
+                    'at_live': tv['at_live'], 'paused': tv['paused'], 'in_break': in_break},
+                'lead_s': lead,
+                'tv_at_live': tv_ok and bool(tv.get('at_live')),
+                'channel_mismatch': det_ok and tv_ok and det['channel'] != tv['channel'],
+                'breaks': {'total': len(self.breaks),
+                           'open': sum(1 for b in self.breaks.values() if b['end_ref'] is None)},
+                'events_seq': EVENTS.seq,
+            }
+
+    def status_line(self):
+        st = self.status()
+        det, tv, lead = st['detector'], st['tv'], st['lead_s']
+        parts = [f"detector {'✓' if det and det['ok'] else '✗'}"]
+        if det:
+            parts.append(f"ch={det['channel']} prog=\"{det['program']}\" logo {det['logo']}")
+        parts.append(f"  tv {'✓' if tv and tv['ok'] else '✗'}")
+        if tv:
+            parts.append(f"ch={tv['channel']}")
+        if lead is not None:
+            sign = '-' if lead < 0 else ''
+            parts.append(f" lead {sign}{abs(lead) // 60}:{abs(lead) % 60:02d}")
+        if st['tv_at_live']:
+            parts.append(' TV AT LIVE (no lead)')
+        if st['channel_mismatch']:
+            parts.append(' channel mismatch')
+        parts.append(f" breaks {st['breaks']['total']} ({st['breaks']['open']} open)")
+        if st['log_only']:
+            parts.append(' [log-only]')
         return ' '.join(parts)
 
 
@@ -608,6 +684,14 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == '/health':
             self._send({'ok': True})
+        elif u.path == '/status':
+            self._send(self.state.status())
+        elif u.path == '/events':
+            try:
+                since = int(parse_qs(u.query).get('since', ['0'])[0])
+            except ValueError:
+                since = 0
+            self._send(EVENTS.since(since))
         elif u.path == '/trivia':
             self._send(self.state.trivia(parse_qs(u.query).get('channel', [''])[0]))
         elif u.path == '/templates':
