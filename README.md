@@ -17,10 +17,10 @@ app/                    everything needed to run
   extension/            the Chrome extension (load unpacked from here)
   launch-chromes-ubuntu.sh   starts the TV and detector Chromes on Ubuntu
 spec/                   the plan
-  SPEC.md               design spec and verified facts
+  SPEC.md               what the product does and what it relies on
   IDEAS.md              running list of ideas to build later
 research/               tests and experiments, not needed to run
-  spikes/               throwaway tabCapture test extensions (results in spec/SPEC.md section 3)
+  spikes/               throwaway tabCapture test extensions (early feasibility tests)
   hardware/             hw-check.sh and load-test.py for Ubuntu laptops, results/ = their output
 ```
 

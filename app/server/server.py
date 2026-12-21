@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kid Ad Shield server (SPEC.md section 5.2).
+"""Kid Ad Shield server (SPEC.md section 5).
 
 Stores the breaks the detector Chrome reports and tells the TV Chrome which
 ones apply. Local only (127.0.0.1). Stop it (Ctrl+C) and the TV uncovers.

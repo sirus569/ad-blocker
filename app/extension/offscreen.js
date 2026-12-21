@@ -15,7 +15,7 @@ const video = document.getElementById('v');
 const cv = document.createElement('canvas');
 const ctx = cv.getContext('2d', { willReadFrequently: true });
 
-// ---- tunables (SPEC 5.5) ----
+// ---- tunables (SPEC section 7) ----
 const FRAME_MS = 250;          // 4 fps
 const CROP_W = 480;            // video is downscaled to this width before any pixel work
 const CORNER = 0.25;           // each corner region is 25% x 25% of the video
