@@ -4,6 +4,11 @@
 const LOCAL_DEFAULTS = { mode: 'cover', enabled: true, running: false };
 const SYNC_DEFAULTS = { debug: false, message: 'The show will be right back', countdown: 'random' };
 
+// "Kid Ad Shield (DEV)" unless this copy's settings.json says prod.
+fetch(chrome.runtime.getURL('settings.json')).then((r) => r.json()).catch(() => ({})).then((s) => {
+  if (s.env !== 'prod') document.getElementById('title').textContent = 'Kid Ad Shield (DEV)';
+});
+
 const mode = document.getElementById('mode');
 const modeNote = document.getElementById('modeNote');
 const enabled = document.getElementById('enabled');

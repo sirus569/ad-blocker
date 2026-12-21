@@ -1,4 +1,4 @@
-// The only place that talks to server.py on this Mac. Chrome blocks web pages
+// The only place that talks to server.py on this laptop. Chrome blocks web pages
 // from reaching localhost, so content scripts ask us instead. Every request
 // has a hard 1 s timeout; any failure is reported as { ok: false } and the
 // content script treats repeated failures as "server down" (uncover, go idle).
@@ -6,15 +6,28 @@
 // Also (detector Chrome only) owns the tab-capture offscreen document and
 // merges its health into the reports sent to the server.
 
-const SERVER = 'http://127.0.0.1:8787';
 const TIMEOUT_MS = 1000;
 const STATE_STALE_MS = 3000; // offscreen state older than this means capture is not running
 
+// Which server to talk to comes from settings.json in this folder: the repo's
+// copy is dev (port 8797), install writes prod (8787). Unreadable settings mean
+// no server at all, which the content script treats as "server down".
+const settingsReady = fetch(chrome.runtime.getURL('settings.json'))
+  .then((r) => r.json())
+  .then((s) => (Number.isInteger(s.server_port) ? s : null))
+  .catch(() => null);
+
+settingsReady.then((s) => {
+  if (!s || s.env !== 'prod') chrome.action.setTitle({ title: 'Kid Ad Shield (DEV)' });
+});
+
 async function call(path, init) {
+  const settings = await settingsReady;
+  if (!settings) return { ok: false };
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   try {
-    const r = await fetch(SERVER + path, { cache: 'no-store', signal: ctl.signal, ...init });
+    const r = await fetch(`http://127.0.0.1:${settings.server_port}` + path, { cache: 'no-store', signal: ctl.signal, ...init });
     const j = await r.json();
     return j && j.ok ? j : { ok: false };
   } catch (_) {

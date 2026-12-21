@@ -6,13 +6,16 @@ ones apply. Local only (127.0.0.1). Stop it (Ctrl+C) and the TV uncovers.
 Python standard library only.
 
   python3 server.py [--log-only] [--program-start HH:MM[:SS]] [--fake-break START END CHANNEL]
+                   [--port N] [--data-dir DIR]
 
-Every break the detector finds is also written to logs/breaks-<session>.log
-(and a per-second score trace to logs/trace-<session>.csv) so detection quality
-can be reviewed later against a recording.
+Port and data folder come from settings.json at the root of this copy: the
+repo's (dev, port 8797, <repo>/data) or the one install wrote (prod, port 8787,
+~/.local/share/kid-ad-shield/data). --port and --data-dir override it (tests).
 
-Breaks are stored per program and airing in kid-ad-shield.db (SQLite, see db.py);
-review them at http://127.0.0.1:8787/review.
+Everything written at runtime lives in the data folder: kid-ad-shield.db
+(SQLite, see db.py), logs/breaks-<session>.log, logs/trace-<session>.csv,
+learned logo templates in templates/, and the optional config.json. The code
+folder is never written to. Review breaks at http://127.0.0.1:<port>/review.
 """
 import argparse
 import atexit
@@ -34,15 +37,19 @@ from urllib.parse import parse_qs, urlparse
 
 from db import DB, DBError
 
-HOST, PORT = '127.0.0.1', 8787
+HOST = '127.0.0.1'
 HERE = os.path.dirname(os.path.abspath(__file__))
-BREAKS_FILE = os.path.join(HERE, 'breaks.json')   # old store: imported once into the DB
-DB_FILE = os.path.join(HERE, 'kid-ad-shield.db')
+ROOT = os.path.dirname(os.path.dirname(HERE))         # the repo, or an installed copy
+SETTINGS_FILE = os.path.join(ROOT, 'settings.json')   # dev in the repo; install writes prod
+
+# Shipped with the code (read only).
 REVIEW_FILE = os.path.join(HERE, 'review.html')
-CONFIG_FILE = os.path.join(HERE, 'config.json')   # optional: {"offset_s": {"<channel>": 0.0}}
-LOGS_DIR = os.path.join(HERE, 'logs')
 TRIVIA_FILE = os.path.join(HERE, 'trivia.json')       # [{"q": ..., "a": ...}, {"q": ...}]
-TEMPLATES_DIR = os.path.join(HERE, 'templates')       # learned logo masks, one file per program
+SEED_TEMPLATES_DIR = os.path.join(HERE, 'templates')  # copied into a new data folder once
+
+# Set by use_settings() before the server starts.
+ENV = PORT = DATA_DIR = None
+BREAKS_FILE = DB_FILE = CONFIG_FILE = LOGS_DIR = TEMPLATES_DIR = None
 
 ALIVE_S = 10          # detector report this recent counts as alive (/tv/sync)
 HEARTBEAT_S = 3       # status line marks a part x when older than this
@@ -100,6 +107,31 @@ def trivia_items():
             a = i.get('a')
             out.append({'q': i['q'].strip(), 'a': a.strip() if isinstance(a, str) and a.strip() else None})
     return out
+
+
+def read_settings():
+    """This copy's settings.json: env, server_port, data_dir (relative to ROOT)."""
+    with open(SETTINGS_FILE) as f:
+        s = json.load(f)
+    return {'env': s['env'], 'port': int(s['server_port']),
+            'data_dir': os.path.join(ROOT, os.path.expanduser(s['data_dir']))}
+
+
+def use_settings(env, port, data_dir):
+    """Point every runtime file at the data folder. A new data folder starts
+    with the shipped logo templates; after that, saved ones are never replaced."""
+    global ENV, PORT, DATA_DIR, BREAKS_FILE, DB_FILE, CONFIG_FILE, LOGS_DIR, TEMPLATES_DIR
+    ENV, PORT = env, port
+    DATA_DIR = os.path.abspath(data_dir)
+    BREAKS_FILE = os.path.join(DATA_DIR, 'breaks.json')   # old store: imported once into the DB
+    DB_FILE = os.path.join(DATA_DIR, 'kid-ad-shield.db')
+    CONFIG_FILE = os.path.join(DATA_DIR, 'config.json')   # optional: {"offset_s": {"<channel>": 0.0}}
+    LOGS_DIR = os.path.join(DATA_DIR, 'logs')
+    TEMPLATES_DIR = os.path.join(DATA_DIR, 'templates')   # learned logo masks, one file per program
+    os.makedirs(DATA_DIR, exist_ok=True)
+    if not os.path.exists(TEMPLATES_DIR) and os.path.isdir(SEED_TEMPLATES_DIR):
+        shutil.copytree(SEED_TEMPLATES_DIR, TEMPLATES_DIR)
+        print(f'[template] new data folder: copied the shipped logo templates into {TEMPLATES_DIR}')
 
 
 def template_path(name):
@@ -641,7 +673,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    settings = read_settings()
     ap = argparse.ArgumentParser(description='Kid Ad Shield server')
+    ap.add_argument('--port', type=int, default=settings['port'],
+                    help=f"port on 127.0.0.1 (default {settings['port']}, from settings.json)")
+    ap.add_argument('--data-dir', default=settings['data_dir'],
+                    help='folder for the DB, logs, logo templates and config.json '
+                         f"(default {os.path.normpath(settings['data_dir'])}, from settings.json)")
     ap.add_argument('--log-only', action='store_true',
                     help='store and print breaks, but /tv/sync returns none')
     ap.add_argument('--program-start', metavar='HH:MM[:SS]',
@@ -656,6 +694,7 @@ def main():
     if args.program_start:
         h, m, *sec = (int(x) for x in args.program_start.split(':'))
         sod = h * 3600 + m * 60 + (sec[0] if sec else 0)
+    use_settings(settings['env'], args.port, args.data_dir)
     state = State(args.log_only, sod)
     state.pending_fake = [tuple(f) for f in (args.fake_break or [])]
     Handler.state = state
@@ -681,8 +720,9 @@ def main():
         raise KeyboardInterrupt
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    print(f'Kid Ad Shield server on http://{HOST}:{PORT}'
+    print(f'Kid Ad Shield server ({ENV}) on http://{HOST}:{PORT}'
           f"{'  [log-only]' if args.log_only else ''}  (Ctrl+C = kill switch)", flush=True)
+    print(f'Data folder: {DATA_DIR}', flush=True)
     print(f'Break log: {state.break_log}\nScore trace: {state.trace_log}', flush=True)
     try:
         srv.serve_forever()
