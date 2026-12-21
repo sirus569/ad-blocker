@@ -2,7 +2,7 @@
 
 Kid Ad Shield covers the TV and mutes it during commercial breaks in **live YouTube TV** (live sports). It also does this for labeled ads on **Prime Video** and **Netflix**. Everything runs on one laptop (Mac or Ubuntu) connected to a TV over HDMI.
 
-Layout: `apps/server/` holds the server, `apps/extension/` the Chrome extension (version 2.1.0, Chrome 116+), and `scripts/launch-chromes-ubuntu.sh` the Ubuntu launcher. Ideas for later are in `spec/IDEAS.md`. Experiments are in `research/`.
+Layout: `apps/server/` holds the server, `apps/extension/` the Chrome extension (Chrome 116+; its `manifest.json` holds the one version number), and `scripts/` the Ubuntu Chrome launcher plus the check, release and install scripts, run through the root `justfile`. `settings.json` at the root says whether a copy is dev or prod (section 8). Ideas for later are in `spec/IDEAS.md`. Experiments are in `research/`.
 
 ## 1. Rules
 
@@ -54,16 +54,18 @@ The general "Ad…" text scan is off on Netflix, so a title starting with "Ad" n
 
 ## 5. Server (`apps/server/server.py`)
 
-Python standard library only. It uses `ThreadingHTTPServer` on `127.0.0.1:8787`, with one lock around shared state. It has no detector code: it stores data and serves it.
+Python standard library only. It uses `ThreadingHTTPServer` on `127.0.0.1`, port `server_port` from the copy's `settings.json` (prod 8787, dev 8797), with one lock around shared state. It has no detector code: it stores data and serves it.
 
+- **Data folder** (`data_dir` in `settings.json`; prod `~/.local/share/kid-ad-shield/data/`, dev `<repo>/data/`): every file the server writes lives here, never in the code folder: the DB, `logs/`, learned logo templates in `templates/`, and the optional `config.json`. A data folder with no `templates/` yet gets a copy of the shipped ones in `apps/server/templates/`; after that, saved templates are never replaced. `trivia.json` and `review.html` ship with the code.
 - **Storage:** SQLite `kid-ad-shield.db` (schema and queries in `db.py`), organized as **program → airing → breaks**. A program is the name picked in the detector popup; with none picked it is `channel <id>`. A new airing starts when a program has been quiet for 3 h. An airing's start (program time 0:00:00) is the first detector `ref`, or `--program-start`, and can be edited on the review page. The TV's live list is kept in memory: it is loaded from the last 6 h of breaks at startup. DB errors are logged and ignored by the live path.
 - **Status line** every 5 s: `detector ✓ ch=… logo ok  tv ✓ ch=…  lead 4:40  breaks 3 (1 open)`. A side gets `✗` when its heartbeat is older than 3 s, and the detector also gets `✗` when `capture_ok` is false. The line adds `TV AT LIVE (no lead)` and `channel mismatch` when they apply.
 - **Display awake:** on Mac it runs `caffeinate -d` as a child process. On Ubuntu, wrap the server in `gnome-session-inhibit`.
 - **Flags:**
+  - `--port N`, `--data-dir DIR`: override `settings.json` (used by the smoke test in `scripts/check.py`).
   - `--log-only`: store and log breaks, but `/tv/sync` returns none.
   - `--program-start HH:MM[:SS]`
   - `--fake-break START END CHANNEL` (repeatable, for testing). `+N` means N seconds after the TV's first `ref`, `open` is an open end, and `tv` means the TV's channel.
-- **Config:** an optional `config.json` sets `{"offset_s": {"<channel>": 0.0}}`, which is applied to break times.
+- **Config:** an optional `config.json` in the data folder sets `{"offset_s": {"<channel>": 0.0}}`, which is applied to break times.
 
 ### Endpoints
 
@@ -84,7 +86,7 @@ Python standard library only. It uses `ThreadingHTTPServer` on `127.0.0.1:8787`,
 
 ## 6. Extension (`apps/extension/`)
 
-One codebase. The popup sets the **mode**, `cover` (the default) or `reporter`, which is stored with `enabled` and `running` in `chrome.storage.local` so each Chrome keeps its own. `message`, `debug` and `countdown` are kept in `storage.sync`. `background.js` does all network I/O, with a 1000 ms timeout.
+One codebase. The popup sets the **mode**, `cover` (the default) or `reporter`, which is stored with `enabled` and `running` in `chrome.storage.local` so each Chrome keeps its own. `message`, `debug` and `countdown` are kept in `storage.sync`. `background.js` does all network I/O, with a 1000 ms timeout, to `http://127.0.0.1:<server_port>` from the extension's own `settings.json` (`host_permissions` is `http://127.0.0.1/*`, any port). If that file can't be read, it makes no requests, which content scripts treat as server down. Unless `env` is `prod`, the toolbar title and popup heading say **Kid Ad Shield (DEV)**.
 
 **Page probe** (`page-probe.js`, MAIN world, YouTube TV only): every 250 ms it reads `getMediaReferenceTime()`, `isAtLiveHead()`, `video.paused`, the video's rect and intrinsic size, the window size and `wall` time. It dispatches these as a `kas-probe` event; a failed call reports `ref: null`. `content.js` treats a probe older than 1 s, or with `ref: null`, as **no reading**.
 
@@ -139,11 +141,41 @@ Runs in an offscreen document fed by `chrome.tabCapture`, using plain canvas mat
 
 | | Mac | Ubuntu |
 |---|---|---|
-| Chromes | TV: normally. Detector: `open -na "Google Chrome" --args --user-data-dir="$HOME/.chrome-detector" --disable-gpu` | `bash scripts/launch-chromes-ubuntu.sh` |
-| Server | `python3 apps/server/server.py` | `gnome-session-inhibit --inhibit idle python3 apps/server/server.py` |
+| Chromes | TV: normally. Detector: `open -na "Google Chrome" --args --user-data-dir="$HOME/.chrome-detector" --disable-gpu` | `just prod-chromes` |
+| Server | `just prod-server` | `just prod-server` (runs it under `gnome-session-inhibit`) |
 | Two displays | "Displays have separate Spaces" **on** | Nothing to set |
 
-`launch-chromes-ubuntu.sh` starts both Chromes on `tv.youtube.com`, detached. It warns if a detector-profile Chrome is already running without `--disable-gpu`, and if nothing is listening on port 8787. It doesn't start the server or place windows.
+`launch-chromes-ubuntu.sh` starts both Chromes on `tv.youtube.com`, detached, with the profiles named in its copy's `settings.json` (`chrome_tv_profile` null = the normal profile). It warns if the detector-profile Chrome is already running without `--disable-gpu`, and if nothing is listening on the server port. It doesn't start the server or place windows.
+
+### Prod and dev
+
+The TV always runs an installed release (prod); the git checkout is dev. Each copy has `settings.json` at its root, read by the server, the launcher and (its own copy in `apps/extension/`) the extension. Nothing else tells them apart: no flags, no machine checks.
+
+| `settings.json` | Prod (written by install) | Dev (committed in the repo) |
+|---|---|---|
+| `env` | `prod` | `dev` |
+| `server_port` | 8787 | 8797 |
+| `data_dir` | `~/.local/share/kid-ad-shield/data` | `data` (relative to the repo) |
+| `chrome_tv_profile` | null (the normal profile) | `~/.chrome-dev-tv` |
+| `chrome_detector_profile` | `~/.chrome-detector` | `~/.chrome-dev-detector` |
+
+Prod lives outside the repo, so nothing done in the repo (edits, `git clean`, searches, worktrees) can reach it:
+
+```
+~/.local/share/kid-ad-shield/
+  releases/<version>/   a release tag's files, with the prod settings written in
+  current               link to the release in use; prod runs from here
+  extension/            copy of the current release's extension (Load unpacked from here)
+  data/                 prod data; only the prod server writes it
+  installs.log          one line per install or rollback
+```
+
+- **`just check`** (`scripts/check.py`): Python and shell syntax, JSON files parse, the two `settings.json` files agree, extension JavaScript with `node --check` when Node is installed, and a smoke test that starts the server on a free port with a temporary data folder and checks `/health` and the seeded templates.
+- **`just release X.Y.Z`** (`scripts/release.py`, either laptop): refuses unless on a clean `main` with a new tag and passing checks; sets the version in `manifest.json`, commits `Release X.Y.Z`, tags `vX.Y.Z` and pushes `main` and the tag (`--no-push` to skip).
+- **`just install vX.Y.Z`** (`scripts/install.py`, the home theater laptop): fetches tags, unpacks the tag with `git archive` next to the releases, refuses if its manifest version differs from the tag, writes the prod `settings.json` files, runs the tag's own `check.py`, then moves it into `releases/` and switches `current` (an atomic link swap) and replaces `extension/`. The extension gets a plain folder of its own, not a path through the link, so Chrome's Reload always loads the release in use. Keeps the 3 most recently used releases. Refuses while anything answers on port 8787, so a game never runs on half-changed files.
+- **`just rollback [VERSION]`**: the same switch back to the previous (or a given) release on disk. **`just releases`** lists them and the history.
+- **`install.py import-data DIR`**: one time, copies an old data folder (DB through SQLite's backup API, `logs/`, `templates/`, `config.json`) into an empty prod data folder.
+- After an install or rollback, each prod Chrome needs **Reload** in `chrome://extensions`.
 
 ## 9. Failure behavior
 
@@ -160,6 +192,8 @@ Runs in an offscreen document fed by `chrome.tabCapture`, using plain canvas mat
 | TV at live | Status line warns; detection can't run ahead, so breaks leak |
 | Netflix renames its label | Nothing covers |
 | Extension reloaded | Content script orphaned; reload the tab |
+| Extension `settings.json` unreadable | No server requests: treated as server down, nothing covers automatically |
+| Dev extension in a prod Chrome | It talks to the dev port (8797): no covering; the popup says **(DEV)** |
 
 ## 10. Non-goals
 

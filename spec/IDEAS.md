@@ -1,6 +1,6 @@
 # Kid Ad Shield: ideas (running list)
 
-Ideas to build later. Nothing here is built unless its status says so. When one is built, move what it does into `SPEC.md` and remove it from here. Numbers stay fixed, so a gap is an idea that has been built (2: shorter trivia rounds, 4: moon countdown, 7: countdown ring and scenes; all in `SPEC.md`).
+Ideas to build later. Nothing here is built unless its status says so. When one is built, move what it does into `SPEC.md` and remove it from here. Numbers stay fixed, so a gap is an idea that has been built (2: shorter trivia rounds, 4: moon countdown, 7: countdown ring and scenes, 8: dev and prod installs; all in `SPEC.md`).
 
 | # | Idea | Status | Added |
 |---|---|---|---|
@@ -9,7 +9,6 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
 | 7 | [Fast-forward through breaks when far behind](#7-fast-forward-through-breaks-when-far-behind) | Planned, answers in | 2026-10-25 |
-| 8 | [Dev and prod installs](#8-dev-and-prod-installs) | Idea, waiting on answers | 2026-12-21 |
 
 ---
 
@@ -27,7 +26,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 - **TV card:** connected, channel, "at live" / "channel mismatch" warnings, covered right now.
 - **Lead:** large "4:32 ahead", green / amber / red, with "pause the TV to rebuild it" when low.
 - **Checklist:** the README's "Each time" steps tick green as the server confirms them. **Start capture** (detector popup) and **Start** (TV popup) stay manual: Chrome allows tab capture only after a real click on the extension.
-- **Log, two tabs:** *Pretty* (plain events: "Commercial started at 1:05:03", "Back to the game (2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything `server.py` prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to `apps/server/logs/console-<time>.log`.
+- **Log, two tabs:** *Pretty* (plain events: "Commercial started at 1:05:03", "Back to the game (2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything `server.py` prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to the data folder's `logs/console-<time>.log`.
 
 **Changes to existing code:**
 - `server.py`: add `GET /status` (detector, TV, lead, breaks as JSON). Today this exists only inside the printed status line.
@@ -187,44 +186,3 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 5. For a recording, **the TV popup asks which program (airing) from the recorded list** it is.
 6. A recording is lined up with **offsets**: each break at its program time (offset from Program started at), plus one stored `lead_in` per recording (where the program starts in it), set with a **Break starts now** button (2026-10-26).
 7. On a recording, **curtain until lined up**, fast-forward after (2026-10-26).
-
----
-
-## 8. Dev and prod installs
-
-**Goal:** what covers the TV is always a released, tested version, never a half-finished edit, while development goes on from either the Mac or the ThinkPad. Nobody (human or agent) should need to check which laptop they're on, or follow special rules to keep prod safe: the layout does that.
-
-**Machines:** the **home theater ThinkPad** (Ubuntu) is prod and sometimes dev. The **Mac** is dev only. Today prod runs straight from the git checkout on the ThinkPad (see `CLAUDE.md`).
-
-**Approach: each copy carries its own config.**
-- **The repo is always dev.** A committed `config/dev.json` sets the dev ports (**8797** server, **8796** control), the data folder (`<repo>/data/`, gitignored) and dev Chrome profiles (`~/.chrome-dev-tv`, `~/.chrome-dev-detector`). Anything run from the checkout uses it, on either machine. Dev on the ThinkPad can't reach a game that's on: different ports, data and Chrome profiles.
-- **The install is always prod.** `install` writes a `config.json` into the installed copy: port **8787**, data in `~/.local/share/kid-ad-shield/data/`, the normal TV profile and `~/.chrome-detector`. Server, control and the Chrome launcher read the config next to them: no flags, no guessing, no hostname checks.
-- **The extension reads a bundled `config.json`** (`chrome.runtime.getURL`), so its JavaScript is the same in dev and prod. `host_permissions: ["http://127.0.0.1/*"]` with no port should match any port (check when building). Install only changes the display name: dev shows as **"Kid Ad Shield (DEV)"**.
-- **Prod lives outside the repo,** in `~/.local/share/kid-ad-shield/`, not in a gitignored folder inside it: `git clean -fdx`, repo-wide searches, editors and git worktrees can't reach it. Nothing in the repo points at prod except the install script. So no extra rules are needed: prod changes only when someone runs install, and the running prod server writes only its own data folder.
-- **Runtime files move to the data folder:** DB, `logs/`, `config.json` (channel offsets) and learned **logo templates**. The shipped templates become seed data, copied into a new data folder once and never overwriting a saved one.
-
-**Release and install:**
-- **Release = a git tag.** `release 2.2.0`, from either machine: clean tree, checks pass, on `main`, bumps the one version number (today only in `manifest.json`), tags `v2.2.0` and pushes.
-- **Install = on the ThinkPad, from a tag.** `install v2.2.0` checks the tag out into a temp folder, builds there, writes the prod config, and copies the result to `~/.local/share/kid-ad-shield/releases/2.2.0/`. It then switches the `current` link and keeps the last 3. `rollback` points `current` back. From the Mac: run the same command over SSH.
-  - Prod data in `~/.local/share/kid-ad-shield/data/` survives every install.
-  - The desktop icon, the launcher and Load unpacked all point at the installed copy, so after an install each prod Chrome needs one Reload in `chrome://extensions`. The control app can show "extension 2.1.0 loaded, 2.2.0 installed".
-  - Install refuses while the prod server is running, so a game never sees half-installed files.
-- Why build on the ThinkPad from a tag rather than copy a build over from the dev machine: prod always equals a tagged commit, a Mac-built folder never lands on Linux, and the ThinkPad needs no incoming SSH unless installing from the Mac.
-
-**Steps** (one at a time, each checked before the next):
-1. Restructure: `apps/server`, `apps/extension`, `scripts/`. *Done 2026-12-21.*
-2. Install the tools on the ThinkPad (and later the Mac): `uv`, Node, the task runner.
-3. Config files: `config/dev.json`, the data folder, seed templates; server, launcher and extension read their config.
-4. `build`, `release`, `install`, `rollback` tasks.
-5. First release and cutover on the ThinkPad: move today's `apps/server/kid-ad-shield.db`, `logs/` and `templates/` into the prod data folder, then load the extension from the installed copy in both prod Chromes. From here on the repo is dev only; the "a game may be on" note in `CLAUDE.md` is deleted.
-6. Docs: README (dev setup, release, install), SPEC §5 and §8, `CLAUDE.md`. Then this idea moves to SPEC.
-
-**Open questions** (recommended answer first):
-1. Task runner: **`just`** (one install on each machine) / `make` / plain scripts in `scripts/`.
-2. Install trigger: **a command on the ThinkPad** (or over SSH from the Mac) / also an "Install 2.2.0" button in the control app.
-3. Dev ports **8797 / 8796** / other.
-
-**Decisions** (2026-12-21):
-1. Restructure **before** idea 1 (control app), as its own step.
-2. Dev and prod are told apart by **config files in each copy**, not by checking the machine.
-3. Prod is installed **outside the repo**, in `~/.local/share/kid-ad-shield/`; **no extra hard rules** beyond that layout.
