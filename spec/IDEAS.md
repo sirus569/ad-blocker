@@ -192,25 +192,39 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 ## 8. Dev and prod installs
 
-**Goal:** what covers the TV is always a released, tested version, never a half-finished edit, while development goes on from either the Mac or the ThinkPad.
+**Goal:** what covers the TV is always a released, tested version, never a half-finished edit, while development goes on from either the Mac or the ThinkPad. Nobody (human or agent) should need to check which laptop they're on, or follow special rules to keep prod safe: the layout does that.
 
-**Machines:** the **home theater ThinkPad** (`hometheater-thinkpad`, Ubuntu) is prod and sometimes dev. The **Mac** is dev only. Today prod runs straight from the git checkout on the ThinkPad (see `CLAUDE.md`).
+**Machines:** the **home theater ThinkPad** (Ubuntu) is prod and sometimes dev. The **Mac** is dev only. Today prod runs straight from the git checkout on the ThinkPad (see `CLAUDE.md`).
 
-**Approach:**
-- **Restructure first** (its own commit). *Done 2026-12-21:* `apps/server`, `apps/extension`, `scripts/`. Still to do: `apps/control` (idea 1), runtime files in a gitignored `data/`, a uv workspace at the root. Every file the server writes at runtime (DB, `logs/`, `config.json`, learned **logo templates**) moves to the data folder. Shipped templates become seed data, copied in on first run and never overwriting a saved one. Server and control take `--data-dir` and `--port` instead of working paths out from their own folder.
-- **Dev = the checkout,** on either machine: dev ports **8797** (server) / **8796** (control), the repo's `data/`, its own Chrome profiles (`~/.chrome-dev-tv`, `~/.chrome-dev-detector`), and an extension built as **"Kid Ad Shield (DEV)"** with its own icon. Dev on the ThinkPad can't touch a game that's on.
-- **Release = a git tag.** `release 2.2.0`, from either machine: clean tree, tests pass, on `main`, bumps the one version number (today only in `manifest.json`), tags `v2.2.0` and pushes.
-- **Install = on the ThinkPad, from a tag.** `install v2.2.0` checks the tag out into a temp folder, builds there (`uv sync --frozen`, UI build, extension with the prod port), and copies the result to `~/.local/share/kid-ad-shield/releases/2.2.0/`. It then switches the `current` link and keeps the last 3. `rollback` points `current` back. From the Mac: `ssh hometheater-thinkpad <install command>`.
-  - Prod data lives in `~/.local/share/kid-ad-shield/data/` and survives every install.
-  - The desktop icon, the launcher and Load unpacked all point at `current/`, so after an install each Chrome needs one Reload in `chrome://extensions`. The control app can show "extension 2.1.0 loaded, 2.2.0 installed".
-  - **Refuses while a game is on** (prod server up and a TV report in the last minute) unless forced.
+**Approach: each copy carries its own config.**
+- **The repo is always dev.** A committed `config/dev.json` sets the dev ports (**8797** server, **8796** control), the data folder (`<repo>/data/`, gitignored) and dev Chrome profiles (`~/.chrome-dev-tv`, `~/.chrome-dev-detector`). Anything run from the checkout uses it, on either machine. Dev on the ThinkPad can't reach a game that's on: different ports, data and Chrome profiles.
+- **The install is always prod.** `install` writes a `config.json` into the installed copy: port **8787**, data in `~/.local/share/kid-ad-shield/data/`, the normal TV profile and `~/.chrome-detector`. Server, control and the Chrome launcher read the config next to them: no flags, no guessing, no hostname checks.
+- **The extension reads a bundled `config.json`** (`chrome.runtime.getURL`), so its JavaScript is the same in dev and prod. `host_permissions: ["http://127.0.0.1/*"]` with no port should match any port (check when building). Install only changes the display name: dev shows as **"Kid Ad Shield (DEV)"**.
+- **Prod lives outside the repo,** in `~/.local/share/kid-ad-shield/`, not in a gitignored folder inside it: `git clean -fdx`, repo-wide searches, editors and git worktrees can't reach it. Nothing in the repo points at prod except the install script. So no extra rules are needed: prod changes only when someone runs install, and the running prod server writes only its own data folder.
+- **Runtime files move to the data folder:** DB, `logs/`, `config.json` (channel offsets) and learned **logo templates**. The shipped templates become seed data, copied into a new data folder once and never overwriting a saved one.
+
+**Release and install:**
+- **Release = a git tag.** `release 2.2.0`, from either machine: clean tree, checks pass, on `main`, bumps the one version number (today only in `manifest.json`), tags `v2.2.0` and pushes.
+- **Install = on the ThinkPad, from a tag.** `install v2.2.0` checks the tag out into a temp folder, builds there, writes the prod config, and copies the result to `~/.local/share/kid-ad-shield/releases/2.2.0/`. It then switches the `current` link and keeps the last 3. `rollback` points `current` back. From the Mac: run the same command over SSH.
+  - Prod data in `~/.local/share/kid-ad-shield/data/` survives every install.
+  - The desktop icon, the launcher and Load unpacked all point at the installed copy, so after an install each prod Chrome needs one Reload in `chrome://extensions`. The control app can show "extension 2.1.0 loaded, 2.2.0 installed".
+  - Install refuses while the prod server is running, so a game never sees half-installed files.
 - Why build on the ThinkPad from a tag rather than copy a build over from the dev machine: prod always equals a tagged commit, a Mac-built folder never lands on Linux, and the ThinkPad needs no incoming SSH unless installing from the Mac.
-- **Moving over once:** copy today's `apps/server/kid-ad-shield.db`, `logs/` and `templates/` into the prod data folder, then load the extension from `current/extension` in both prod Chromes.
-- Update README (dev setup, release, install), SPEC §5 and §8, `CLAUDE.md`.
+
+**Steps** (one at a time, each checked before the next):
+1. Restructure: `apps/server`, `apps/extension`, `scripts/`. *Done 2026-12-21.*
+2. Install the tools on the ThinkPad (and later the Mac): `uv`, Node, the task runner.
+3. Config files: `config/dev.json`, the data folder, seed templates; server, launcher and extension read their config.
+4. `build`, `release`, `install`, `rollback` tasks.
+5. First release and cutover on the ThinkPad: move today's `apps/server/kid-ad-shield.db`, `logs/` and `templates/` into the prod data folder, then load the extension from the installed copy in both prod Chromes. From here on the repo is dev only; the "a game may be on" note in `CLAUDE.md` is deleted.
+6. Docs: README (dev setup, release, install), SPEC §5 and §8, `CLAUDE.md`. Then this idea moves to SPEC.
 
 **Open questions** (recommended answer first):
 1. Task runner: **`just`** (one install on each machine) / `make` / plain scripts in `scripts/`.
 2. Install trigger: **a command on the ThinkPad** (or over SSH from the Mac) / also an "Install 2.2.0" button in the control app.
 3. Dev ports **8797 / 8796** / other.
-4. Do the restructure before idea 1 (control app): **yes** / together with it.
 
+**Decisions** (2026-12-21):
+1. Restructure **before** idea 1 (control app), as its own step.
+2. Dev and prod are told apart by **config files in each copy**, not by checking the machine.
+3. Prod is installed **outside the repo**, in `~/.local/share/kid-ad-shield/`; **no extra hard rules** beyond that layout.
