@@ -3,7 +3,7 @@
 #   TV Chrome:       your normal profile, hardware acceleration on (goes on the TV).
 #   Detector Chrome: its own profile in ~/.chrome-detector, GPU off (stays on the laptop screen).
 # Both keep running after this script (and its terminal) exits. Start server.py separately.
-# Run: bash app/launch-chromes-ubuntu.sh
+# Run: bash scripts/launch-chromes-ubuntu.sh
 
 URL='https://tv.youtube.com/'
 DETECTOR_PROFILE="$HOME/.chrome-detector"
@@ -31,7 +31,7 @@ launch --user-data-dir="$DETECTOR_PROFILE" --disable-gpu \
 echo "Started TV Chrome and detector Chrome ($chrome)."
 if ! (exec 3<>/dev/tcp/127.0.0.1/8787) 2>/dev/null; then
   echo "server.py is not running yet. Start it with:"
-  echo "  gnome-session-inhibit --inhibit idle python3 app/server/server.py"
+  echo "  gnome-session-inhibit --inhibit idle python3 apps/server/server.py"
 fi
 echo
 echo "Next:"

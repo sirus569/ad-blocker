@@ -2,7 +2,7 @@
 
 Kid Ad Shield covers the TV and mutes it during commercial breaks in **live YouTube TV** (live sports). It also does this for labeled ads on **Prime Video** and **Netflix**. Everything runs on one laptop (Mac or Ubuntu) connected to a TV over HDMI.
 
-Layout: `app/server/` holds the server, `app/extension/` the Chrome extension (version 2.1.0, Chrome 116+), and `app/launch-chromes-ubuntu.sh` the Ubuntu launcher. Ideas for later are in `spec/IDEAS.md`. Experiments are in `research/`.
+Layout: `apps/server/` holds the server, `apps/extension/` the Chrome extension (version 2.1.0, Chrome 116+), and `scripts/launch-chromes-ubuntu.sh` the Ubuntu launcher. Ideas for later are in `spec/IDEAS.md`. Experiments are in `research/`.
 
 ## 1. Rules
 
@@ -52,7 +52,7 @@ The general "Ad…" text scan is off on Netflix, so a title starting with "Ad" n
 
 **Prime Video** (`*.amazon.com`, `*.primevideo.com`): detection uses the `AD_SELECTORS` list in `content.js` and an "Ad" text scan of the player (matching "Ad", "Ad 0:15", "Ad 1 of 3", but not "Add" or "Adventure"). Prime Video live broadcast breaks are not covered.
 
-## 5. Server (`app/server/server.py`)
+## 5. Server (`apps/server/server.py`)
 
 Python standard library only. It uses `ThreadingHTTPServer` on `127.0.0.1:8787`, with one lock around shared state. It has no detector code: it stores data and serves it.
 
@@ -82,7 +82,7 @@ Python standard library only. It uses `ThreadingHTTPServer` on `127.0.0.1:8787`,
 
 **Logs:** `logs/breaks-<session>.log` gets one line per break open or close, in program time and broadcast clock time. Each join is logged too.
 
-## 6. Extension (`app/extension/`)
+## 6. Extension (`apps/extension/`)
 
 One codebase. The popup sets the **mode**, `cover` (the default) or `reporter`, which is stored with `enabled` and `running` in `chrome.storage.local` so each Chrome keeps its own. `message`, `debug` and `countdown` are kept in `storage.sync`. `background.js` does all network I/O, with a 1000 ms timeout.
 
@@ -139,8 +139,8 @@ Runs in an offscreen document fed by `chrome.tabCapture`, using plain canvas mat
 
 | | Mac | Ubuntu |
 |---|---|---|
-| Chromes | TV: normally. Detector: `open -na "Google Chrome" --args --user-data-dir="$HOME/.chrome-detector" --disable-gpu` | `bash app/launch-chromes-ubuntu.sh` |
-| Server | `python3 app/server/server.py` | `gnome-session-inhibit --inhibit idle python3 app/server/server.py` |
+| Chromes | TV: normally. Detector: `open -na "Google Chrome" --args --user-data-dir="$HOME/.chrome-detector" --disable-gpu` | `bash scripts/launch-chromes-ubuntu.sh` |
+| Server | `python3 apps/server/server.py` | `gnome-session-inhibit --inhibit idle python3 apps/server/server.py` |
 | Two displays | "Displays have separate Spaces" **on** | Nothing to set |
 
 `launch-chromes-ubuntu.sh` starts both Chromes on `tv.youtube.com`, detached. It warns if a detector-profile Chrome is already running without `--disable-gpu`, and if nothing is listening on port 8787. It doesn't start the server or place windows.

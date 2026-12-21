@@ -9,6 +9,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
 | 7 | [Fast-forward through breaks when far behind](#7-fast-forward-through-breaks-when-far-behind) | Planned, answers in | 2026-10-25 |
+| 8 | [Dev and prod installs](#8-dev-and-prod-installs) | Idea, waiting on answers | 2026-12-21 |
 
 ---
 
@@ -16,23 +17,23 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 **Goal:** one icon to start everything, and one screen that shows whether it's working, so nobody needs a Terminal.
 
-**Approach:** `app/control.py` (Python standard library only, like `server.py`) on `127.0.0.1:8786`. It starts `server.py` as a child process, launches both Chromes, and serves a dashboard page that opens in a Chrome `--app` window (no tabs or address bar). Same code on Mac and Ubuntu. Rejected: Tkinter (Ubuntu needs `python3-tk`; old Tk on the Mac), Electron/Qt (big dependencies, packaging and signing).
+**Approach:** `apps/control/control.py` (Python standard library only, like `server.py`) on `127.0.0.1:8786`. It starts `server.py` as a child process, launches both Chromes, and serves a dashboard page that opens in a Chrome `--app` window (no tabs or address bar). Same code on Mac and Ubuntu. Rejected: Tkinter (Ubuntu needs `python3-tk`; old Tk on the Mac), Electron/Qt (big dependencies, packaging and signing).
 
 **Dashboard:**
 - **Server:** Running / Stopped, **Start**, big red **Stop** (= the kill switch, like Ctrl+C today). Log-only mode under "Advanced".
-- **Launch Chromes:** opens TV Chrome and detector Chrome with the same flags and the same "already running without `--disable-gpu`" warning as `app/launch-chromes-ubuntu.sh`.
+- **Launch Chromes:** opens TV Chrome and detector Chrome with the same flags and the same "already running without `--disable-gpu`" warning as `scripts/launch-chromes-ubuntu.sh`.
 - **Detector card:** connected (seconds since last report), capture running, channel, program, logo (Learning / Found / None).
 - **Logo picture:** a 16:9 outline with the chosen corner highlighted and the learned mask pixels drawn in place, from the saved template (`GET /template?name=<program>`: `corner`, `w`, `h`, `cropW`, `cropH`, `mask`).
 - **TV card:** connected, channel, "at live" / "channel mismatch" warnings, covered right now.
 - **Lead:** large "4:32 ahead", green / amber / red, with "pause the TV to rebuild it" when low.
 - **Checklist:** the README's "Each time" steps tick green as the server confirms them. **Start capture** (detector popup) and **Start** (TV popup) stay manual: Chrome allows tab capture only after a real click on the extension.
-- **Log, two tabs:** *Pretty* (plain events: "Commercial started at 1:05:03", "Back to the game (2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything `server.py` prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to `app/server/logs/console-<time>.log`.
+- **Log, two tabs:** *Pretty* (plain events: "Commercial started at 1:05:03", "Back to the game (2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything `server.py` prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to `apps/server/logs/console-<time>.log`.
 
 **Changes to existing code:**
 - `server.py`: add `GET /status` (detector, TV, lead, breaks as JSON). Today this exists only inside the printed status line.
 - Run the server as `python3 -u`: most `print` calls don't flush, so piped output would arrive late.
 - Endpoints in `control.py` that start or stop processes accept only same-origin JSON POSTs (like the review API), so a web page can't stop the server.
-- Keep `app/launch-chromes-ubuntu.sh` as a fallback.
+- Keep `scripts/launch-chromes-ubuntu.sh` as a fallback.
 - README: "Easy start" section, command-line steps under "Advanced". SPEC: new section.
 
 **Phases:**
@@ -186,3 +187,30 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 5. For a recording, **the TV popup asks which program (airing) from the recorded list** it is.
 6. A recording is lined up with **offsets**: each break at its program time (offset from Program started at), plus one stored `lead_in` per recording (where the program starts in it), set with a **Break starts now** button (2026-10-26).
 7. On a recording, **curtain until lined up**, fast-forward after (2026-10-26).
+
+---
+
+## 8. Dev and prod installs
+
+**Goal:** what covers the TV is always a released, tested version, never a half-finished edit, while development goes on from either the Mac or the ThinkPad.
+
+**Machines:** the **home theater ThinkPad** (`hometheater-thinkpad`, Ubuntu) is prod and sometimes dev. The **Mac** is dev only. Today prod runs straight from the git checkout on the ThinkPad (see `CLAUDE.md`).
+
+**Approach:**
+- **Restructure first** (its own commit). *Done 2026-12-21:* `apps/server`, `apps/extension`, `scripts/`. Still to do: `apps/control` (idea 1), runtime files in a gitignored `data/`, a uv workspace at the root. Every file the server writes at runtime (DB, `logs/`, `config.json`, learned **logo templates**) moves to the data folder. Shipped templates become seed data, copied in on first run and never overwriting a saved one. Server and control take `--data-dir` and `--port` instead of working paths out from their own folder.
+- **Dev = the checkout,** on either machine: dev ports **8797** (server) / **8796** (control), the repo's `data/`, its own Chrome profiles (`~/.chrome-dev-tv`, `~/.chrome-dev-detector`), and an extension built as **"Kid Ad Shield (DEV)"** with its own icon. Dev on the ThinkPad can't touch a game that's on.
+- **Release = a git tag.** `release 2.2.0`, from either machine: clean tree, tests pass, on `main`, bumps the one version number (today only in `manifest.json`), tags `v2.2.0` and pushes.
+- **Install = on the ThinkPad, from a tag.** `install v2.2.0` checks the tag out into a temp folder, builds there (`uv sync --frozen`, UI build, extension with the prod port), and copies the result to `~/.local/share/kid-ad-shield/releases/2.2.0/`. It then switches the `current` link and keeps the last 3. `rollback` points `current` back. From the Mac: `ssh hometheater-thinkpad <install command>`.
+  - Prod data lives in `~/.local/share/kid-ad-shield/data/` and survives every install.
+  - The desktop icon, the launcher and Load unpacked all point at `current/`, so after an install each Chrome needs one Reload in `chrome://extensions`. The control app can show "extension 2.1.0 loaded, 2.2.0 installed".
+  - **Refuses while a game is on** (prod server up and a TV report in the last minute) unless forced.
+- Why build on the ThinkPad from a tag rather than copy a build over from the dev machine: prod always equals a tagged commit, a Mac-built folder never lands on Linux, and the ThinkPad needs no incoming SSH unless installing from the Mac.
+- **Moving over once:** copy today's `apps/server/kid-ad-shield.db`, `logs/` and `templates/` into the prod data folder, then load the extension from `current/extension` in both prod Chromes.
+- Update README (dev setup, release, install), SPEC §5 and §8, `CLAUDE.md`.
+
+**Open questions** (recommended answer first):
+1. Task runner: **`just`** (one install on each machine) / `make` / plain scripts in `scripts/`.
+2. Install trigger: **a command on the ThinkPad** (or over SSH from the Mac) / also an "Install 2.2.0" button in the control app.
+3. Dev ports **8797 / 8796** / other.
+4. Do the restructure before idea 1 (control app): **yes** / together with it.
+

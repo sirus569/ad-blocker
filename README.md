@@ -11,10 +11,11 @@ Covers the TV and mutes it during commercials in live YouTube TV (and labeled ad
 ## Project layout
 
 ```
-app/                    everything needed to run
+apps/                   one folder per app, each runs on its own
   server/               server.py, db.py, review.html, trivia.json, templates/
                         (kid-ad-shield.db and logs/ are created here as it runs)
   extension/            the Chrome extension (load unpacked from here)
+scripts/                things you run by hand
   launch-chromes-ubuntu.sh   starts the TV and detector Chromes on Ubuntu
 spec/                   the plan
   SPEC.md               what the product does and what it relies on
@@ -24,7 +25,7 @@ research/               tests and experiments, not needed to run
   hardware/             hw-check.sh and load-test.py for Ubuntu laptops, results/ = their output
 ```
 
-Commands below are run from the project folder. `server.py` keeps its files next to itself, so keep everything in `app/server/` together.
+Commands below are run from the project folder. `server.py` keeps its files next to itself, so keep everything in `apps/server/` together.
 
 ## Mac and Ubuntu
 
@@ -32,30 +33,30 @@ Works on both; the server needs only Python 3 and the extension needs Chrome 116
 
 | | Mac | Ubuntu |
 |---|---|---|
-| Start both Chromes | TV Chrome: open it normally. Detector: `open -na "Google Chrome" --args --user-data-dir="$HOME/.chrome-detector" --disable-gpu` | `bash app/launch-chromes-ubuntu.sh` (opens both on tv.youtube.com; by hand, the detector is `google-chrome --user-data-dir="$HOME/.chrome-detector" --disable-gpu &`) |
-| Start the server | `python3 app/server/server.py` | `gnome-session-inhibit --inhibit idle python3 app/server/server.py` |
+| Start both Chromes | TV Chrome: open it normally. Detector: `open -na "Google Chrome" --args --user-data-dir="$HOME/.chrome-detector" --disable-gpu` | `bash scripts/launch-chromes-ubuntu.sh` (opens both on tv.youtube.com; by hand, the detector is `google-chrome --user-data-dir="$HOME/.chrome-detector" --disable-gpu &`) |
+| Start the server | `python3 apps/server/server.py` | `gnome-session-inhibit --inhibit idle python3 apps/server/server.py` |
 | Keep the display awake | Automatic: `server.py` runs `caffeinate` | `gnome-session-inhibit` (above) stops the screen from blanking while the server runs. `server.py` alone does not. Or: Settings → Power → Screen Blank → **Never** |
 | Two displays | System Settings → Desktop & Dock → "Displays have separate Spaces" **on** | Nothing to set |
 | Shortcuts | Option+Shift+K / Option+Shift+D | Alt+Shift+K / Alt+Shift+D |
 | Lid | Keep it **open** (clamshell mode moves the detector onto the TV) | Keep it **open** |
 
-Elsewhere in this README, "Option" means Alt on Ubuntu and `python3 app/server/server.py` means the Ubuntu command above.
+Elsewhere in this README, "Option" means Alt on Ubuntu and `python3 apps/server/server.py` means the Ubuntu command above.
 
 ## One-time setup
 
-1. **Server:** needs only Python 3 (no packages). Run `python3 app/server/server.py` (Ubuntu: see [Mac and Ubuntu](#mac-and-ubuntu)).
+1. **Server:** needs only Python 3 (no packages). Run `python3 apps/server/server.py` (Ubuntu: see [Mac and Ubuntu](#mac-and-ubuntu)).
 2. **Detector Chrome profile:** start it with the command for your system in [Mac and Ubuntu](#mac-and-ubuntu). Sign into YouTube TV in it (skip Chrome sync).
    - **Make it look different:** in the detector Chrome only, open `chrome://settings/manageProfile`, name it **DETECTOR – GPU off** and pick a loud theme color (e.g. red). It stays with that profile, so the TV Chrome keeps the normal look. Tab capture records only the page, not Chrome's toolbar, so this doesn't affect detection.
    - **Check the GPU is off:** open `chrome://gpu` in each Chrome. Detector = "Software only, hardware acceleration unavailable"; TV = "Hardware accelerated". If the detector shows hardware accelerated, it was already running without `--disable-gpu`: quit all its windows and start it again.
-3. **Load the extension in both Chromes:** `chrome://extensions` → Developer mode → Load unpacked → `app/extension/`. Pin it. Needs Chrome 116 or newer.
+3. **Load the extension in both Chromes:** `chrome://extensions` → Developer mode → Load unpacked → `apps/extension/`. Pin it. Needs Chrome 116 or newer.
 4. **Set modes in the extension popup:** TV Chrome = **Cover**, detector Chrome = **Reporter**.
 5. **macOS only:** System Settings → Desktop & Dock → "Displays have separate Spaces" **on**.
 
 ## Each time
 
 1. Laptop lid **open**, TV connected.
-2. `python3 app/server/server.py` (on Mac it also keeps the display awake; on Ubuntu use the `gnome-session-inhibit` command).
-3. Open detector Chrome (command in [Mac and Ubuntu](#mac-and-ubuntu); on Ubuntu `bash app/launch-chromes-ubuntu.sh` opens it and the TV Chrome together) on the laptop screen. Tune to the channel, set quality to the lowest, keep the window visible (never minimized).
+2. `python3 apps/server/server.py` (on Mac it also keeps the display awake; on Ubuntu use the `gnome-session-inhibit` command).
+3. Open detector Chrome (command in [Mac and Ubuntu](#mac-and-ubuntu); on Ubuntu `bash scripts/launch-chromes-ubuntu.sh` opens it and the TV Chrome together) on the laptop screen. Tune to the channel, set quality to the lowest, keep the window visible (never minimized).
 4. In the detector Chrome (mode = Reporter), with the YouTube TV tab open and in front, open the extension popup, pick the **Program** from the dropdown (programs you've watched before are listed; choose **New program…** and type a name like `NBC SNF` the first time), then press **Start capture** (the button hides while capture is running and comes back if it stops; pressing it never relearns the logo). A program you've watched before loads its saved logo instantly; a new one learns it in the first ~90 s of normal play. The toolbar badge shows OK when frames are flowing (CLICK means capture isn't running). Redo this if you close the tab.
 5. TV Chrome on the TV: same channel. Open the extension popup and press **Start** (the badge shows ON; until then the TV Chrome never contacts the server). Fullscreen, **pause ~5 min** to build the lead, then play. Don't hit "Live".
 6. Check the Terminal status line: `detector ✓  tv ✓  lead 4:xx`.
@@ -81,13 +82,13 @@ Change channels on the TV only; the detector follows.
   - **Diaper change:** stinky diaper, wipes, powder puff, then a clean, happy baby, a quarter of the time each.
 
   The picture scenes show the time (**m:ss**) beside them. With no time to count (manual cover, Prime Video labels, or a break whose end isn't known yet) the scene waits: half moon, full breathing ring, chicken tapping its foot at the curb, tap dripping into the empty pool, baby kicking in a clean diaper; break covers add **Back soon**.
-- While covered it shows trivia from **`trivia.json`** (in `app/server/`, next to `server.py`): a question, then the answer 15 s later, a new one 6 s after that (21 s a round; 30 s for questions with no right answer, so there's time to talk them over). Questions don't repeat within a game until all of them have been asked, and the last 4 from this game (with answers) sit as cards along the bottom of the cover. Edit the file any time, no restart needed. Format: `[{"q": "Question?", "a": "Answer"}, {"q": "Open-ended question?"}]` (leave out `"a"` for questions with no right answer).
+- While covered it shows trivia from **`trivia.json`** (in `apps/server/`, next to `server.py`): a question, then the answer 15 s later, a new one 6 s after that (21 s a round; 30 s for questions with no right answer, so there's time to talk them over). Questions don't repeat within a game until all of them have been asked, and the last 4 from this game (with answers) sit as cards along the bottom of the cover. Edit the file any time, no restart needed. Format: `[{"q": "Question?", "a": "Answer"}, {"q": "Open-ended question?"}]` (leave out `"a"` for questions with no right answer).
 
 ## Netflix
 
 Netflix shows its own ad label ("Ad 1 of 5 · 2:01", top right), so it needs only the TV Chrome and `server.py`: no detector Chrome, no lead, no logo.
 
-1. `python3 app/server/server.py` (the kill switch works here too: no server, no covering).
+1. `python3 apps/server/server.py` (the kill switch works here too: no server, no covering).
 2. Open Netflix in the TV Chrome (extension in **Cover** mode; reload the Netflix tab after installing or reloading the extension), open the popup and press **Start**.
 3. Play. When a break starts the screen covers and mutes; the countdown (see [Overlay and trivia](#overlay-and-trivia)) runs down the time left in the whole break (Netflix's own timer), the curtain starts opening 5 s before the end, and the sound returns when Netflix removes the label.
 
@@ -95,7 +96,7 @@ The first few seconds of each break show through the closing curtain (muted), an
 
 ## Logo templates
 
-Learned logos are saved per program in **`app/server/templates/`** (next to `server.py`, one `.json` file each), so next week's game doesn't relearn. Same channel, different show (e.g. NBC's SNF logo vs the regular peacock) = pick a different program name. Delete a file there, or press **Relearn** on the debug page, to start that program over.
+Learned logos are saved per program in **`apps/server/templates/`** (next to `server.py`, one `.json` file each), so next week's game doesn't relearn. Same channel, different show (e.g. NBC's SNF logo vs the regular peacock) = pick a different program name. Delete a file there, or press **Relearn** on the debug page, to start that program over.
 
 ## Reviewing breaks (the review page)
 
@@ -108,18 +109,18 @@ Open **http://127.0.0.1:8787/review** while `server.py` is running.
 - Marks and merges are notes for judging detection; they don't change what the TV covers.
 - **Trivia asked during this airing** lists every question shown, with its answer and when it came up (in program time).
 
-Everything is stored in **`kid-ad-shield.db`** (SQLite, in `app/server/` next to `server.py`). An old `breaks.json` is imported once, as per-channel programs. A new airing starts when a program has been quiet on that channel for 3+ hours.
+Everything is stored in **`kid-ad-shield.db`** (SQLite, in `apps/server/` next to `server.py`). An old `breaks.json` is imported once, as per-channel programs. A new airing starts when a program has been quiet on that channel for 3+ hours.
 
 ## Reviewing detection (log-only)
 
 To check how good detection is before turning on covering, run:
 ```
-python3 app/server/server.py --log-only
+python3 apps/server/server.py --log-only
 ```
 (optionally `--program-start 19:30` if you want times counted from when the program began; otherwise 0:00:00 is the first moment the detector reported on the channel.)
 
-- **`app/server/logs/breaks-<time>.log`**: one line when a break opens and one when it closes, e.g. `started -> 1:05:03, ended -> 1:07:23`, plus the broadcast clock time so you can line it up with a recording.
-- **`app/server/logs/trace-<time>.csv`**: the logo score for every second. A real break shows scores near 0; use it to see why a break was missed or invented.
+- **`apps/server/logs/breaks-<time>.log`**: one line when a break opens and one when it closes, e.g. `started -> 1:05:03, ended -> 1:07:23`, plus the broadcast clock time so you can line it up with a recording.
+- **`apps/server/logs/trace-<time>.csv`**: the logo score for every second. A real break shows scores near 0; use it to see why a break was missed or invented.
 - **Detector debug page** (popup in the detector Chrome → *Detector debug*): shows the video, the corner the detector decided holds the logo, the learned logo pixels (red) and the current edges (cyan). If red isn't sitting on the logo, press **Relearn** during normal play.
 - Start the detector during normal play, not a commercial: it spends the first ~90 s learning the logo.
 
@@ -130,7 +131,7 @@ python3 app/server/server.py --log-only
 - Breaks under ~15 s aren't covered (to avoid hiding replays).
 - First ~90 s on a new channel: learning the logo, no covering. If a commercial was playing during that minute, use Relearn.
 - Lead under ~20 s: covering gets less reliable. Pause the TV to rebuild it.
-- `python3 app/server/server.py --log-only` detects and prints breaks without covering. Use it for tuning.
+- `python3 apps/server/server.py --log-only` detects and prints breaks without covering. Use it for tuning.
 
 ## Troubleshooting
 
