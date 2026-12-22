@@ -50,11 +50,37 @@ export interface ControlState {
   status: ServerStatus | null
 }
 
-export async function getState(): Promise<ControlState> {
-  const r = await fetch('/api/state')
-  if (!r.ok) throw new Error(`/api/state: ${r.status}`)
+/** One entry of the server's GET /events (Events.add in server.py). */
+export interface ServerEvent {
+  seq: number
+  at: number // Unix seconds
+  level: 'info' | 'warning' | 'error'
+  kind: string
+  text: string
+}
+
+export interface EventsPage {
+  ok: boolean // false while the server isn't answering
+  seq: number
+  events: ServerEvent[]
+}
+
+/** Raw lines the server printed (the control app tails its console log). */
+export interface ConsolePage {
+  ok: boolean
+  seq: number
+  lines: { seq: number; text: string }[]
+}
+
+async function get<T>(path: string): Promise<T> {
+  const r = await fetch(path)
+  if (!r.ok) throw new Error(`${path}: ${r.status}`)
   return r.json()
 }
+
+export const getState = () => get<ControlState>('/api/state')
+export const getEvents = (since: number) => get<EventsPage>(`/api/events?since=${since}`)
+export const getConsole = (since: number) => get<ConsolePage>(`/api/console?since=${since}`)
 
 async function post<T>(path: string, body: object = {}): Promise<T> {
   const r = await fetch(path, {

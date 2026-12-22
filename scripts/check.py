@@ -9,8 +9,8 @@
 - Smoke test: starts server.py on a free port with a temporary data folder,
   checks /health, the seeded logo templates, /status and /events, then stops it.
 - The control app's tests (apps/control, pytest through uv; skipped without uv).
-- The dashboard (apps/control/web) typechecks and builds, into a temporary
-  folder (skipped without Node or before `npm ci`).
+- The dashboard (apps/control/web) typechecks, passes its tests (Vitest) and
+  builds, into a temporary folder (skipped without Node or before `npm ci`).
 
 Exits non-zero on the first kind of failure it finds. Standard library only.
 """
@@ -163,6 +163,7 @@ def check_web():
     out = tempfile.mkdtemp(prefix='kas-web-')
     try:
         for label, cmd in (('typecheck', [npm, 'run', '--silent', 'typecheck']),
+                           ('tests', [npm, 'run', '--silent', 'test']),
                            ('build', [npm, 'exec', '--', 'vite', 'build', '--logLevel', 'warn',
                                       '--outDir', out, '--emptyOutDir'])):
             r = subprocess.run(cmd, cwd=web, capture_output=True, text=True)
