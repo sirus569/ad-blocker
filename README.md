@@ -47,15 +47,15 @@ The TV always runs an **installed release** (prod), never the code you're editin
 | Chrome profiles | TV: your normal profile. Detector: `~/.chrome-detector` | `~/.chrome-dev-tv`, `~/.chrome-dev-detector` |
 | Extension | Loaded from `~/.local/share/kid-ad-shield/extension/` | Loaded from `apps/extension/`; its popup says **Kid Ad Shield (DEV)** |
 
-Dev never reaches prod: other ports, other data, other Chrome profiles, so you can work on the home theater laptop while a game is on. Only `just install` and `just rollback` change prod. Both refuse while the prod server is running.
+Dev never reaches prod: other ports, other data, other Chrome profiles, so you can work on the home theater laptop while a game is on. Only `just install` and `just rollback` change prod. Both refuse while the prod server is running; a prod control app with the server stopped is closed for them (open it again from its icon).
 
-**Tools:** Python 3, git, Chrome 116+, and [`just`](https://just.systems). Install `just` with `uv tool install rust-just` (after `curl -LsSf https://astral.sh/uv/install.sh | sh`), `sudo apt install just` on Ubuntu, or `brew install just` on Mac. [uv](https://docs.astral.sh/uv/) also runs the control app (`apps/control/`, in progress) and its tests. Node 24 (e.g. `nvm install 24`) builds its dashboard and lets `just check` also check the extension's JavaScript.
+**Tools:** Python 3, git, Chrome 116+, and [`just`](https://just.systems). Install `just` with `uv tool install rust-just` (after `curl -LsSf https://astral.sh/uv/install.sh | sh`), `sudo apt install just` on Ubuntu, or `brew install just` on Mac. [uv](https://docs.astral.sh/uv/) also runs the control app (`apps/control/`, in progress) and its tests. Node 24 (e.g. `nvm install 24`) builds its dashboard and lets `just check` also check the extension's JavaScript. `just install` needs both on the home theater laptop.
 
 ### Releasing and installing
 
 1. Work on a branch; `just check` runs syntax checks, a server smoke test and the control app's tests. Merge into `main`.
 2. `just release 2.3.0` (on either laptop, from a clean `main`): checks, bumps the version in `apps/extension/manifest.json`, tags `v2.3.0` and pushes.
-3. On the home theater laptop, with the prod server stopped: `git pull`, then `just install v2.3.0`. It unpacks the tag into `~/.local/share/kid-ad-shield/releases/2.3.0/`, writes the prod settings, runs the checks again, and switches `current`. From the Mac: `ssh <home theater laptop> 'cd <repo> && just install v2.3.0'`.
+3. On the home theater laptop, with the prod server stopped: `git pull`, then `just install v2.3.0`. It unpacks the tag into `~/.local/share/kid-ad-shield/releases/2.3.0/`, writes the prod settings, builds the control app's dashboard, runs the checks again, sets up the control app's Python environment, and switches `current`. On Ubuntu it also adds **Kid Ad Shield** to the app grid (`~/.local/share/applications/kid-ad-shield.desktop`): it opens the dashboard, starting the control app if needed (`just prod-control` does the same). From the Mac: `ssh <home theater laptop> 'cd <repo> && just install v2.3.0'`.
 4. In **both** prod Chromes: `chrome://extensions` → Kid Ad Shield → **Reload**.
 
 `just releases` lists what's installed; `just rollback` goes back to the previous release (`just rollback 2.2.0` to a given one). The last 3 releases stay on disk. Prod data is never touched by an install.

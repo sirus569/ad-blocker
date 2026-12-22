@@ -117,3 +117,14 @@ def test_open_chromes_needs_same_origin(env):
     _, _, client = env
     assert client.post('/api/chromes/open', content='{}', headers={'content-type': 'text/plain'}).status_code == 403
     assert client.get('/api/state').json()['chromes']['tv']['open'] is False
+
+
+def test_quit_only_with_server_stopped(env):
+    settings, sup, client = env
+    quits = []
+    client.app.state.quit = lambda: quits.append(1)
+    sup.start()
+    assert client.post('/api/quit', json={}).status_code == 409 and not quits
+    sup.stop()
+    assert client.post('/api/quit', content='{}', headers={'content-type': 'text/plain'}).status_code == 403
+    assert client.post('/api/quit', json={}).status_code == 200 and quits == [1]

@@ -132,6 +132,14 @@ class Chromes:
                 done['detector'] = 'Opened the detector Chrome.'
             return {'ok': True, 'done': done, 'warnings': warnings}
 
+    def open_dashboard(self, url: str) -> None:
+        """The dashboard in a Chrome app window (no tabs or address bar), in the normal profile."""
+        if self.chrome:
+            self._launch(f'--app={url}')
+        else:
+            import webbrowser
+            webbrowser.open(url)
+
     def close_detector(self) -> dict:
         """Ask the detector Chrome to quit (SIGTERM: Chrome closes cleanly, as from its menu)."""
         with self.lock:

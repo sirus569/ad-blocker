@@ -59,6 +59,10 @@ prod-server *FLAGS:
     if command -v gnome-session-inhibit >/dev/null; then cmd=(gnome-session-inhibit --inhibit idle "${cmd[@]}"); fi
     exec "${cmd[@]}"
 
+# Prod control app, opening its dashboard window (the same as the app-grid icon)
+prod-control:
+    "{{prod}}/current/apps/control/.venv/bin/kas-control" --open
+
 # Prod TV and detector Chromes (Ubuntu)
 prod-chromes:
     bash "{{prod}}/current/scripts/launch-chromes-ubuntu.sh"

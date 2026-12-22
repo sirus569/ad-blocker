@@ -74,6 +74,17 @@ def create_app(settings: Settings, supervisor: Supervisor, chromes: Chromes) -> 
         server = supervisor.stop()
         return {'ok': True, 'server': server, 'detector': chromes.close_detector()}
 
+    @app.post('/api/quit', dependencies=[Depends(same_origin)])
+    def quit_app():
+        # Only with the server stopped: the server would keep running unwatched otherwise.
+        if supervisor.alive():
+            raise HTTPException(409, 'Stop the server first.')
+        quit_hook = getattr(app.state, 'quit', None)
+        if quit_hook is None:
+            raise HTTPException(501, 'Quit is not available here.')
+        quit_hook()
+        return {'ok': True}
+
     @app.post('/api/chromes/open', dependencies=[Depends(same_origin)])
     def open_chromes():
         got = chromes.open()

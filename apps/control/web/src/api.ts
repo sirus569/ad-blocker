@@ -117,3 +117,4 @@ export const startServer = (logOnly = false) =>
   post<{ ok: boolean; server: ServerInfo }>('/api/server/start', { log_only: logOnly })
 export const stopServer = () => post<StopResult>('/api/server/stop')
 export const openChromes = () => post<OpenChromesResult>('/api/chromes/open')
+export const quitApp = () => post<{ ok: boolean }>('/api/quit')

@@ -1,10 +1,10 @@
 // Start, the big red Stop (the kill switch, which also closes the detector
 // Chrome), Open the Chromes, and log-only under Advanced.
 import { useState } from 'react'
-import { openChromes, startServer, stopServer, type ControlState } from '../api'
+import { openChromes, quitApp, startServer, stopServer, type ControlState } from '../api'
 import { chromeLines, serverView } from '../logic'
 
-type Busy = 'start' | 'stop' | 'chromes' | null
+type Busy = 'start' | 'stop' | 'chromes' | 'quit' | null
 
 export function ServerPanel({ state, onChange }: { state: ControlState; onChange: () => void }) {
   const [busy, setBusy] = useState<Busy>(null)
@@ -25,6 +25,9 @@ export function ServerPanel({ state, onChange }: { state: ControlState; onChange
         const r = await stopServer()
         if (r.detector.still_open) setError('The detector Chrome did not close. Close it by hand.')
         else if (r.detector.closed) setNotes(['Closed the detector Chrome.'])
+      } else if (which === 'quit') {
+        await quitApp()
+        setNotes(['The control app has quit. Open it again from its icon.'])
       } else {
         const r = await openChromes()
         setNotes([...Object.values(r.done), ...r.warnings])
@@ -36,7 +39,7 @@ export function ServerPanel({ state, onChange }: { state: ControlState; onChange
     onChange()
   }
 
-  const label = { start: 'Starting…', stop: 'Stopping…', chromes: null }[busy ?? 'chromes'] ?? view.label
+  const label = { start: 'Starting…', stop: 'Stopping…', chromes: null, quit: null }[busy ?? 'chromes'] ?? view.label
   return (
     <section className="panel server">
       <h2>Server</h2>
@@ -80,6 +83,10 @@ export function ServerPanel({ state, onChange }: { state: ControlState; onChange
           {state.server.pid ? ` · pid ${state.server.pid}` : ''}
           {state.server.log_file ? <> · log <code>{state.server.log_file}</code></> : null}
         </p>
+        <button className="secondary" disabled={busy !== null || state.server.state === 'running'}
+          title="Only while the server is stopped" onClick={() => act('quit')}>
+          Quit the control app
+        </button>
       </details>
     </section>
   )

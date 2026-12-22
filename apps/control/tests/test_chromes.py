@@ -98,3 +98,11 @@ def test_normal_profile_tv_always_opens_a_window(settings, fake_chrome, tmp_path
 def test_process_classification(args, main, normal):
     assert is_main_chrome(args) is main
     assert is_normal_profile_chrome(args) is normal
+
+
+def test_open_dashboard_uses_an_app_window(chromes, fake_chrome):
+    chromes.open_dashboard('http://127.0.0.1:1234')
+    assert wait_for(lambda: any(fake_chrome in a and '--app=http://127.0.0.1:1234' in a for _, a in processes()))
+    for pid, a in processes():
+        if fake_chrome in a and '--app=' in a:
+            os.kill(pid, signal.SIGTERM)
