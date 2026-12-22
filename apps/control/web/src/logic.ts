@@ -94,7 +94,7 @@ export interface CheckItem {
   state: 'done' | 'waiting' | 'todo'
 }
 
-/** The README's "Each time" steps, ticked as the server confirms them. */
+/** The README's "Easy start" steps, ticked as the server confirms them. */
 export function checklist(s: ControlState | null): CheckItem[] {
   const st = s?.status ?? null
   const running = s?.server.state === 'running' || s?.server.state === 'external'

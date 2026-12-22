@@ -2,13 +2,13 @@
 
 Kid Ad Shield covers the TV and mutes it during commercial breaks in **live YouTube TV** (live sports). It also does this for labeled ads on **Prime Video** and **Netflix**. Everything runs on one laptop (Mac or Ubuntu) connected to a TV over HDMI.
 
-Layout: `apps/server/` holds the server, `apps/extension/` the Chrome extension (Chrome 116+; its `manifest.json` holds the one version number), and `scripts/` the Ubuntu Chrome launcher plus the check, release and install scripts, run through the root `justfile`. `settings.json` at the root says whether a copy is dev or prod (section 8). Ideas for later are in `spec/IDEAS.md`. Experiments are in `research/`.
+Layout: `apps/server/` holds the server, `apps/extension/` the Chrome extension (Chrome 116+; its `manifest.json` holds the one version number), `apps/control/` the control app with its dashboard (section 9), and `scripts/` the Ubuntu Chrome launcher plus the check, release and install scripts, run through the root `justfile`. `settings.json` at the root says whether a copy is dev or prod (section 8). Ideas for later are in `spec/IDEAS.md`. Experiments are in `research/`.
 
 ## 1. Rules
 
 - **Cover and mute only.** Never skip, block, seek past or speed up ads. Never set `video.currentTime` or `playbackRate`, and never call any of the player's seek methods. The player API is used read-only.
 - **When unsure, show the game.** Every tunable and every failure fails toward *not covering*. A few seconds of ad showing is acceptable; hiding live play is not.
-- **Kill switch: stop `server.py`.** With the server unreachable, nothing covers automatically on any site. Manual cover still works.
+- **Kill switch: stop `server.py`** (**Stop** in the control app, or Ctrl+C on `just prod-server`). With the server unreachable, nothing covers automatically on any site. Manual cover still works.
 - **Local only.** The server binds to `127.0.0.1`. There is no phone remote, no LAN access and no cloud.
 - **One channel per session.** If the channel changes, the detector follows it and resets.
 
@@ -180,7 +180,30 @@ Prod lives outside the repo, so nothing done in the repo (edits, `git clean`, se
 - **`install.py import-data DIR`**: one time, copies an old data folder (DB through SQLite's backup API, `logs/`, `templates/`, `config.json`) into an empty prod data folder.
 - After an install or rollback, each prod Chrome needs **Reload** in `chrome://extensions`.
 
-## 9. Failure behavior
+## 9. Control app (`apps/control/`)
+
+One icon starts everything and one screen shows whether it works, so nobody needs a terminal. Ubuntu prod gets the icon; on the Mac the control app runs only for development (`just control`). The command lines (section 8) keep working without it.
+
+- **Two parts.** A **FastAPI** backend in `kas_control/` (Python, dependencies through **uv**: `pyproject.toml`, `uv.lock`) and a **React + TypeScript** dashboard built with **Vite** in `web/` (Node 24). The backend serves the built dashboard (`web/dist/`) and its own `/api`. Port `control_port` from `settings.json` (prod 8786, dev 8796), on `127.0.0.1`. In dev, Vite's server runs on `control_port - 1` (8795) with hot reload and passes `/api` on to the backend.
+- **A separate process from the server.** `server.py` stays standard library only, so the control app's dependencies can't take down covering. The backend reads the server's `GET /status`, `GET /events` and `GET /template` itself and passes them on, so the dashboard talks only to its own origin (no CORS on the server).
+- **Running the server** (`supervisor.py`): `python -u server.py --port … --data-dir … [--log-only]`, under `gnome-session-inhibit --inhibit idle` when that exists (display awake), in its own session, with its output written straight into the data folder's `logs/console-<time>.log`. So the server keeps covering if the control app quits or crashes. `control-server.json` in the data folder records the pid, start time and log file; a new control app checks the pid's command line and takes the server over. A server it didn't start (from a terminal) shows as **external**: Start refuses and Stop can't reach it. Stop sends SIGTERM to the server's process group, then SIGKILL after 5 s.
+- **Chromes** (`chromes.py`): **Open the Chromes** uses the profiles from `settings.json` and the flags of `launch-chromes-ubuntu.sh`, and finds each Chrome by its `--user-data-dir`. A Chrome with its own profile that's already open isn't opened again; the prod TV Chrome (normal profile) always gets a new window. It warns when the detector Chrome runs without `--disable-gpu`. **Stop** stops the server first (the TV uncovers), then asks the detector Chrome to quit (SIGTERM, a clean close, waiting up to 10 s). The TV Chrome is never closed.
+- **The icon** (Linux, written by install: `kid-ad-shield.desktop`, `apps/control/icon.svg`) runs `kas-control --open`: it starts the control app if it isn't running and opens the dashboard in a Chrome `--app` window (no tabs or address bar). If it's already running, it opens another window. **Closing the window leaves everything running** until Stop. **Quit the control app** (under Advanced) works only with the server stopped.
+- **Safety.** Every POST accepts only same-origin JSON (`Origin` absent or the control app's own, `Content-Type: application/json`), so a web page can't start or stop anything.
+
+**Dashboard** (what it concludes lives in `web/src/logic.ts`, with Vitest tests; it polls every second):
+- **Server:** Running (or log-only) / Stopped / Stopped unexpectedly / Running outside the control app, **Start**, big red **Stop**, **Open the Chromes** with a line per Chrome. **Advanced:** a one-off log-only tick for the next Start, the port, pid and log file, and Quit.
+- **Lead:** large "4:32 ahead": green from 3:00, amber from 1:00, red below that (or at live, or with the channels different), with what to do.
+- **Detector card:** connection (Connected, Slow after 3 s, Lost after 10 s), capture, channel, program, logo (Learning / Found / None), and the **logo picture**: the frame with the logo's corner outlined, and that corner enlarged with the watched pixels in white, from the program's saved template. It fetches again when the program or the logo state changes.
+- **TV card:** connection, channel, playing / paused / in a break, and the at-live and channel-mismatch warnings.
+- **Checklist:** the steps of README "Easy start", ticked as the server confirms them, with the hint for the first one not done. **Start capture** (detector popup) and **Start** (TV popup) stay manual: Chrome allows tab capture only after a real click on the extension.
+- **Log:** *Pretty* (the server's events in plain words, warnings and errors coloured) and *Raw* (everything the server prints, with a tick to hide the 5 s status line). A new server session starts both over.
+
+**Endpoints** (`kas_control/app.py`): `GET /api/state` (`{ok, env, server_port, server, status, chromes}`: the supervisor's view, the server's `/status` or null, which Chromes are open), `GET /api/events?since=`, `GET /api/console?since=` (raw lines), `GET /api/template?name=`, `POST /api/server/start {log_only}`, `POST /api/server/stop` (also closes the detector Chrome), `POST /api/chromes/open`, `POST /api/quit`.
+
+**Limits:** on Wayland (Ubuntu's default) the app can't place windows, so the TV window is still dragged to the TV. Later, if wanted: a first-time setup screen (Chrome 116+ found, extension path, detector profile).
+
+## 10. Failure behavior
 
 | Failure | Behavior |
 |---|---|
@@ -196,8 +219,9 @@ Prod lives outside the repo, so nothing done in the repo (edits, `git clean`, se
 | Netflix renames its label | Nothing covers |
 | Extension reloaded | Content script orphaned; reload the tab |
 | Extension `settings.json` unreadable | No server requests: treated as server down, nothing covers automatically |
+| Control app quits or crashes | The server keeps running and covering; open the icon again and it finds the server (`control-server.json`) |
 | Dev extension in a prod Chrome | It talks to the dev port (8797): no covering; the popup says **(DEV)** |
 
-## 10. Non-goals
+## 11. Non-goals
 
 Skipping or seeking ads, phone remote, LAN or cloud access, Prime Video live broadcast breaks, audio-based detection.

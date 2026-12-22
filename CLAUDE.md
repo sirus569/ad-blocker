@@ -28,4 +28,5 @@ Layout: one sub-app per folder in `apps/` (`server/`, `extension/`, `control/`),
 - When an idea is built, move what it does into `spec/SPEC.md` and remove it from IDEAS.md. Keep README in step with user-visible changes.
 - `just check` before committing: syntax checks, a server smoke test and the control app's tests.
 - Testing without a live game: `just server --fake-break START END CHANNEL` (see SPEC §5) and `just server --log-only` run the dev server.
+- `just control` runs the dev control app (SPEC §9): dashboard at http://127.0.0.1:8795 with hot reload. It needs uv and Node 24 (through nvm; `scripts/node-env.sh` finds it). Dashboard logic goes in `web/src/logic.ts` with Vitest tests; components only draw.
 - `research/` holds throwaway spikes and hardware tests; nothing there is shipped.

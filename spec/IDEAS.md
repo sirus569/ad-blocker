@@ -1,10 +1,9 @@
 # Kid Ad Shield: ideas (running list)
 
-Ideas to build later. Nothing here is built unless its status says so. When one is built, move what it does into `SPEC.md` and remove it from here. Numbers stay fixed, so a gap is an idea that has been built (2: shorter trivia rounds, 4: moon countdown, 7: countdown ring and scenes, 8: dev and prod installs; all in `SPEC.md`).
+Ideas to build later. Nothing here is built unless its status says so. When one is built, move what it does into `SPEC.md` and remove it from here. Numbers stay fixed, so a gap is an idea that has been built (1: control app, 2: shorter trivia rounds, 4: moon countdown, 7: countdown ring and scenes, 8: dev and prod installs; all in `SPEC.md`).
 
 | # | Idea | Status | Added |
 |---|---|---|---|
-| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | In progress (step 8 of 8) | 2026-10-24 |
 | 3 | [Add trivia questions from a phone](#3-add-trivia-questions-from-a-phone) | Idea, needs a spec decision | 2026-10-24 |
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
@@ -12,57 +11,11 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 ---
 
-## 1. Control app for non-technical users
-
-**Goal:** one icon to start everything, and one screen that shows whether it's working, so nobody needs a terminal.
-
-**Approach:** `apps/control/`, its own app: a **FastAPI** backend (Python, dependencies through **uv**) and a **React + TypeScript** dashboard built with **Vite** (`apps/control/web/`). It starts the server as a child process, launches both Chromes, and serves the dashboard, which opens in a Chrome `--app` window (no tabs or address bar). Port from `settings.json`: prod **8786**, dev **8796**. `server.py` stays standard library only; the control app is a separate process, so its dependencies can't take down covering. Rejected: stdlib + vanilla JS (hard to grow), Tkinter (Ubuntu needs `python3-tk`; old Tk on the Mac), Electron/Qt (big dependencies, packaging and signing).
-
-**Dashboard:**
-- **Server:** Running / Stopped, **Start**, big red **Stop** (= the kill switch, like Ctrl+C today). Stop also closes the detector Chrome. Log-only mode under "Advanced".
-- **Launch Chromes:** opens TV Chrome and detector Chrome with the same profiles, flags and "already running without `--disable-gpu`" warning as `scripts/launch-chromes-ubuntu.sh`.
-- **Detector card:** connected (seconds since last report), capture running, channel, program, logo (Learning / Found / None).
-- **Logo picture:** a 16:9 outline with the chosen corner highlighted and the learned mask pixels drawn in place, from the saved template (`GET /template?name=<program>`: `corner`, `w`, `h`, `cropW`, `cropH`, `mask`).
-- **TV card:** connected, channel, "at live" / "channel mismatch" warnings, in a break right now.
-- **Lead:** large "4:32 ahead", green / amber / red, with "pause the TV to rebuild it" when low.
-- **Checklist:** the README's "Each time" steps tick green as the server confirms them. **Start capture** (detector popup) and **Start** (TV popup) stay manual: Chrome allows tab capture only after a real click on the extension.
-- **Log, two tabs:** *Pretty* (from the server's `GET /events`: "Commercial started at 1:05:03", "Back to the game at 1:07:23 (commercial 2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything the server prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to the data folder's `logs/console-<time>.log`.
-
-**How it fits together:**
-- The backend reads the server's `GET /status` and `GET /events` itself and passes them on, so the dashboard only ever talks to the control app's own origin (no CORS changes on the server).
-- The server runs as `python3 -u`, so piped output arrives at once.
-- Endpoints that start or stop processes accept only same-origin JSON POSTs (like the review API), so a web page can't stop the server.
-- **Closing the dashboard window leaves everything running.** The control app keeps running in the background; opening the icon again finds it (port in use) and just opens a new window.
-- Install grows two steps: `uv sync --frozen` for the backend and `npm ci && npm run build` for the dashboard, run on the ThinkPad from the tag. `just check` adds the backend tests, `tsc` and the UI build.
-- Keep `scripts/launch-chromes-ubuntu.sh` as a fallback.
-
-**Steps** (each checked and committed before the next):
-1. Server: `GET /status` (the status line as data) and `GET /events` (plain-words event list). *Done 2026-12-21.*
-2. Backend scaffold: `apps/control/` as a uv project, `control_port` in `settings.json`, `just control`. Supervises the server (start, stop, log-only), keeps the raw log, passes on status and events. Tests with pytest. *Done 2026-12-21:* the server writes straight into `logs/console-<time>.log` and runs in its own session, so it keeps covering if the control app quits or crashes; `control-server.json` in the data folder lets the next control app find it again and stop it. A server started from a terminal shows as "external" (Start refuses; it can't be stopped from the app).
-3. Dashboard scaffold: Vite + React + TypeScript in `apps/control/web/`, served by the backend; `just control` runs both in dev. Node 24 (installed on the ThinkPad through nvm, 2026-12-21). *Done 2026-12-21:* Vite's dev server on `control_port - 1` (dev 8795) passes `/api` on to the backend; `npm run build` writes `dist/`, which the backend serves; `just check` typechecks and builds it.
-4. Dashboard: server controls, detector and TV cards, lead, checklist, both logs. *Done 2026-12-21:* lead green from 3:00, amber from 1:00, red below (or at live, or TV ahead); a card's connection reads Slow after 3 s and Lost after 10 s; the checklist shows the hint for the first step not yet done; log-only is a one-off tick under Advanced; a new server session starts both logs over. What it decides lives in `web/src/logic.ts`, with Vitest tests.
-5. Chrome launching from the control app; Stop also closes the detector Chrome. *Done 2026-12-21:* **Open the Chromes** (`kas_control/chromes.py`) uses the profiles and flags of `launch-chromes-ubuntu.sh` and finds each Chrome by its `--user-data-dir`. A Chrome with its own profile that's already open isn't opened again; the prod TV (normal profile) always gets a new window. It warns when the detector Chrome runs without `--disable-gpu`. Stop stops the server first, then asks the detector Chrome to quit (SIGTERM, a clean close); the TV Chrome is never closed. Finds Chrome as `google-chrome` or in `/Applications` (Mac).
-6. Install, check and release support for the control app; then the Ubuntu app-grid entry (`.desktop` + icon). *Done 2026-12-21:* install builds the dashboard and runs the checks in staging, then makes the virtualenv in the release's final folder; the icon (`apps/control/icon.svg`) runs `kas-control --open`, which starts the control app if needed and opens the dashboard in a Chrome `--app` window. **Quit the control app** (Advanced, only with the server stopped) and install's automatic quit use `POST /api/quit`. `just prod-control` = the icon. Tested end to end on a scratch prefix (install, refuse while the server runs, quit, install a release without the control app, rollback).
-7. Logo picture from the saved template. *Done 2026-12-21:* the Detector card fetches the program's template through `GET /api/template?name=` (passed on to the server's `/template`) whenever the program or the logo state changes, and draws the frame with the logo's corner outlined plus that corner enlarged, the watched pixels in white. A program with no saved template says "No logo learned yet".
-8. Docs: README "Easy start" (command lines under "Advanced"), SPEC section, CLAUDE.md. Then this idea moves to SPEC.
-Later, if wanted: a first-time setup screen (Chrome 116+ found, extension path, detector profile).
-
-**Limits:** on Wayland (Ubuntu default) the app can't position windows; the TV window is still dragged to the TV.
-
-**Decisions** (2026-12-21):
-1. Stack: **FastAPI + React/TypeScript (Vite)**, dependencies through uv and npm.
-2. Closing the dashboard window **leaves the server running** until Stop.
-3. Stop **also closes the detector Chrome**.
-4. Mac: **dev only** (the control app runs there for development); no Mac `.app`.
-5. Live detector thumbnail: **skipped for now**.
-6. Log-only mode: **under "Advanced"**.
----
-
 ## 3. Add trivia questions from a phone
 
 **Goal:** during a game, open a page on a phone, type a question (answer optional), and have it asked next.
 
-**Conflicts with the spec:** SPEC §1 says the server "binds to `127.0.0.1` only" and "No phone remote" (the old one was removed), and §8 lists "Phone remote; LAN access" as non-goals. A phone reaches the laptop over Wi-Fi, so these must be relaxed for this one purpose.
+**Conflicts with the spec:** SPEC §1 says the server "binds to `127.0.0.1` only" and "No phone remote" (the old one was removed), and §11 lists "phone remote, LAN or cloud access" as non-goals. A phone reaches the laptop over Wi-Fi, so these must be relaxed for this one purpose.
 
 **Proposed design:**
 - Main server stays on `127.0.0.1`. A **separate small listener** on the home network (e.g. port 8789) serves only the add-question page and its POST. It can't cover, uncover, stop, or read anything else.
@@ -118,7 +71,7 @@ Later, if wanted: a first-time setup screen (Chrome 116+ found, extension path, 
 - A small **Uncover now** pill on the cover, in the top right corner (the recap cards use the bottom). Clicking it does exactly what the popup's Uncover now does.
 - It appears only when the mouse moves over the cover and fades out after ~3 s without movement, like video player controls. Kids watching on the TV without the mouse never see it.
 - Then fast forward with YouTube TV's scrubber or keys. If you land in the next break, it covers as usual; going back into the skipped break won't re-cover it (already true for Uncover now).
-- **Spec:** SPEC §1 says the extension never seeks. That still holds: the button only uncovers, and the fast forward is done by you with the player's own controls. Reword the §8 non-goal "skipping or seeking past ads" to say *the extension* doesn't skip or seek.
+- **Spec:** SPEC §1 says the extension never seeks. That still holds: the button only uncovers, and the fast forward is done by you with the player's own controls. Reword the §11 non-goal "skipping or seeking past ads" to say *the extension* doesn't skip or seek.
 - **Lead:** each fast-forwarded break uses up lead equal to the time skipped (lead 4:30, skip a 2:30 break → lead 2:00). At ~0 the TV is at live and nothing gets covered ahead of time. Say so in README.
 - Update README (Behavior notes) and SPEC (popup Uncover now section). Check live: mouse-over shows the button, it hides again, click uncovers, fast forward past the break, next break still covers.
 
@@ -134,7 +87,7 @@ Later, if wanted: a first-time setup screen (Chrome 116+ found, extension path, 
 
 **Goal:** when the TV is watching a recording, or is more than 45 min behind, jump over each break instead of covering it. The TV lands where the curtain would have been opening (a few seconds before the game is back), and a faint **» » » »** shows in the bottom-right corner for 2 s so you know it skipped.
 
-**Conflicts with the spec:** SPEC §1 is a hard rule: "Never skip, block, seek past, or speed up ads ... never call the YouTube player's `seekTo`, `seekBy` ...". `page-probe.js` and `content.js` both say they never seek, README line 1 says "Never skips ads", and §8 lists "skipping or seeking past ads" as a non-goal. Idea 6 also leans on "the extension never seeks". All of these must be reworded to: *never seeks during live events; during replays (a recording, or 45+ min behind live) it may seek forward over a break whose end is known*. Covering stays exactly as it is everywhere else.
+**Conflicts with the spec:** SPEC §1 is a hard rule: "Never skip, block, seek past, or speed up ads ... never call the YouTube player's `seekTo`, `seekBy` ...". `page-probe.js` and `content.js` both say they never seek, README line 1 says "Never skips ads", and §11 lists "skipping or seeking ads" as a non-goal. Idea 6 also leans on "the extension never seeks". All of these must be reworded to: *never seeks during live events; during replays (a recording, or 45+ min behind live) it may seek forward over a break whose end is known*. Covering stays exactly as it is everywhere else.
 
 **When it fast-forwards** (all must hold, checked every 250 ms tick like the cover decision):
 - Cover mode, running, server healthy, a fresh `ref` (same gates as covering).
