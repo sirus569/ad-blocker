@@ -18,3 +18,7 @@ __pycache__/
 
 # Dev data folder (settings.json data_dir); prod data lives outside the repo
 /data/
+
+# Control app dashboard (npm install / npm run build)
+node_modules/
+apps/control/web/dist/

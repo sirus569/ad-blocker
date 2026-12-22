@@ -13,9 +13,16 @@ default:
 server *FLAGS:
     python3 apps/server/server.py {{FLAGS}}
 
-# Dev control app (port 8796): starts and watches the dev server; open http://127.0.0.1:8796
+# Dev control app: backend on 8796 plus the dashboard with hot reload, open http://127.0.0.1:8795
 control *FLAGS:
-    uv run --project apps/control kas-control {{FLAGS}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    . scripts/node-env.sh
+    [ -d apps/control/web/node_modules ] || (cd apps/control/web && npm ci)
+    uv run --project apps/control kas-control {{FLAGS}} &
+    api=$!
+    trap 'kill -INT $api 2>/dev/null; wait $api' EXIT
+    cd apps/control/web && npm run dev
 
 # Dev TV and detector Chromes, in their own dev profiles (Ubuntu)
 chromes:

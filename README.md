@@ -63,7 +63,7 @@ Dev never reaches prod: other ports, other data, other Chrome profiles, so you c
 ### Working in dev
 
 - `just server` runs the dev server (flags pass through: `just server --log-only`, `just server --fake-break +30 +90 tv`).
-- `just control` runs the dev control app (in progress, no dashboard yet): http://127.0.0.1:8796. It starts and stops the dev server and passes on its status (`/api/state`, `/api/events`, `/api/console`).
+- `just control` runs the dev control app (in progress): open **http://127.0.0.1:8795**, the dashboard with hot reload (`apps/control/web/`, Vite + React + TypeScript). Its backend is on 8796 (`/api/state`, `/api/events`, `/api/console`) and also serves the last `npm run build`. The first run does `npm ci`; Node comes from PATH or nvm.
 - `just chromes` opens the dev TV and detector Chromes in their own profiles. The first time, sign into YouTube TV in each and load the extension from `apps/extension/` (see [One-time setup](#one-time-setup)).
 - Dev review page: http://127.0.0.1:8797/review.
 

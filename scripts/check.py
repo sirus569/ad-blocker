@@ -9,6 +9,8 @@
 - Smoke test: starts server.py on a free port with a temporary data folder,
   checks /health, the seeded logo templates, /status and /events, then stops it.
 - The control app's tests (apps/control, pytest through uv; skipped without uv).
+- The dashboard (apps/control/web) typechecks and builds, into a temporary
+  folder (skipped without Node or before `npm ci`).
 
 Exits non-zero on the first kind of failure it finds. Standard library only.
 """
@@ -149,9 +151,33 @@ def control_tests():
         print('  ' + (r.stdout.strip().splitlines() or [''])[-1])
 
 
+def check_web():
+    web = os.path.join(ROOT, 'apps/control/web')
+    npm = shutil.which('npm')
+    if not npm:
+        print('  skip dashboard (Node not installed)')
+        return
+    if not os.path.isdir(os.path.join(web, 'node_modules')):
+        print('  skip dashboard (run `npm ci` in apps/control/web first)')
+        return
+    out = tempfile.mkdtemp(prefix='kas-web-')
+    try:
+        for label, cmd in (('typecheck', [npm, 'run', '--silent', 'typecheck']),
+                           ('build', [npm, 'exec', '--', 'vite', 'build', '--logLevel', 'warn',
+                                      '--outDir', out, '--emptyOutDir'])):
+            r = subprocess.run(cmd, cwd=web, capture_output=True, text=True)
+            if r.returncode:
+                fail(f'dashboard {label}:\n    ' + '\n    '.join((r.stdout + r.stderr).strip().splitlines()[-30:]))
+                return
+        if not os.path.exists(os.path.join(out, 'index.html')):
+            fail('dashboard build wrote no index.html')
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
 def main():
     print(f'Checking {ROOT}')
-    for step in (check_python, check_json, check_settings, check_shell, check_js, smoke_test, control_tests):
+    for step in (check_python, check_json, check_settings, check_shell, check_js, smoke_test, control_tests, check_web):
         print(f'- {step.__name__.replace("_", " ")}')
         step()
     if failures:
