@@ -1,6 +1,6 @@
 // What the dashboard concludes from the control app's state. Pure functions,
 // tested in logic.test.ts; the components only draw what these return.
-import type { ControlState, ServerInfo, ServerStatus } from './api'
+import type { ChromesInfo, ControlState, ServerInfo, ServerStatus } from './api'
 
 /** Lead at or above this covers a typical break whole (most run 2-3 min). */
 export const LEAD_GOOD_S = 180
@@ -106,15 +106,29 @@ export function checklist(s: ControlState | null): CheckItem[] {
     ({ id, label, hint, state: done ? 'done' : waiting ? 'waiting' : 'todo' })
   return [
     item('server', 'Server running', 'Press Start.', running && !!st),
-    item('detector', 'Detector Chrome on YouTube TV', 'Open the detector Chrome on the laptop screen, tune to the channel, lowest quality, window visible.', detSeen),
+    item('detector', 'Detector Chrome on YouTube TV', 'Press Open the Chromes. Keep the detector window on the laptop screen: tune to the channel, lowest quality, window visible.', detSeen),
     item('capture', 'Capture started', 'In the detector Chrome popup: pick the Program, press Start capture.', detSeen && !!det?.capture_ok),
     item('logo', 'Logo found', det?.logo === 'learning' ? 'Learning the logo: about 90 s of normal play.' : 'Starts once capture runs.',
       detSeen && det?.logo === 'ok', detSeen && det?.logo === 'learning'),
-    item('tv', 'TV Chrome started', 'On the TV: same channel, then press Start in the extension popup.', tvSeen),
+    item('tv', 'TV Chrome started', 'Drag the TV window to the TV: same channel, then press Start in the extension popup.', tvSeen),
     item('channel', 'Same channel on both', 'Change channels on the TV only; the detector follows.', detSeen && tvSeen && !st?.channel_mismatch),
     item('lead', 'Lead built', 'Fullscreen, pause the TV about 5 min, then play. Don\'t press Live.',
       (st?.lead_s ?? -1) >= LEAD_GOOD_S && !st?.tv_at_live, (st?.lead_s ?? -1) > 0 && !st?.tv_at_live),
   ]
+}
+
+export interface ChromeLine { name: string; tone: Tone; text: string }
+
+export function chromeLines(c: ChromesInfo): ChromeLine[] {
+  const tv: ChromeLine = c.tv.own_profile
+    ? { name: 'TV Chrome', tone: c.tv.open ? 'good' : 'off', text: c.tv.open ? 'Open' : 'Closed' }
+    : { name: 'TV Chrome', tone: 'off', text: c.tv.open ? 'Your normal Chrome is open' : 'Your normal Chrome is closed' }
+  const det: ChromeLine = !c.detector.open
+    ? { name: 'Detector Chrome', tone: 'off', text: 'Closed' }
+    : c.detector.gpu_off
+      ? { name: 'Detector Chrome', tone: 'good', text: 'Open (GPU off)' }
+      : { name: 'Detector Chrome', tone: 'bad', text: 'Open WITHOUT GPU off: capture gives black frames. Close all its windows, then Open the Chromes.' }
+  return [tv, det]
 }
 
 /** The server prints one of these every 5 s; the Raw log can hide them. */

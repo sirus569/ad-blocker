@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ControlState, ServerInfo, ServerStatus } from './api'
-import { checklist, clock, isStatusLine, leadView, serverView } from './logic'
+import { checklist, chromeLines, clock, isStatusLine, leadView, serverView } from './logic'
 
 const det = { ok: true, age_s: 0.5, capture_ok: true, channel: 'ESPN', program: 'MNF', logo: 'ok', at_live: true, paused: false }
 const tv = { ok: true, age_s: 0.5, channel: 'ESPN', at_live: false, paused: false, in_break: false }
@@ -10,7 +10,8 @@ const status = (over: Partial<ServerStatus> = {}): ServerStatus => ({
 })
 const running: ServerInfo = { state: 'running', pid: 1, log_only: false, started_at: 'x', exit_code: null, log_file: null }
 const control = (st: ServerStatus | null, server = running): ControlState =>
-  ({ ok: true, env: 'dev', server_port: 8797, server, status: st })
+  ({ ok: true, env: 'dev', server_port: 8797, server, status: st, chromes: {
+    chrome: '/usr/bin/google-chrome', tv: { open: true, own_profile: true }, detector: { open: true, gpu_off: true } } })
 
 describe('clock', () => {
   it('formats', () => {
@@ -63,4 +64,13 @@ it('spots the status line', () => {
   expect(isStatusLine('detector ✓ ch=ESPN prog="MNF" logo ok    tv ✓ ch=ESPN  lead 4:32')).toBe(true)
   expect(isStatusLine('detector ✗  tv ✗')).toBe(true)
   expect(isStatusLine('[break] ESPN open')).toBe(false)
+})
+
+describe('chromeLines', () => {
+  const info = (tv: boolean, own: boolean, det: boolean, gpuOff: boolean | null) =>
+    ({ chrome: 'x', tv: { open: tv, own_profile: own }, detector: { open: det, gpu_off: gpuOff } })
+  it('both open', () => expect(chromeLines(info(true, true, true, true)).map((l) => l.tone)).toEqual(['good', 'good']))
+  it('detector with GPU on is red', () => expect(chromeLines(info(true, true, true, false))[1].tone).toBe('bad'))
+  it('normal-profile TV is only informational', () =>
+    expect(chromeLines(info(true, false, false, null))[0]).toMatchObject({ tone: 'off', text: 'Your normal Chrome is open' }))
 })

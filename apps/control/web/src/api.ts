@@ -42,12 +42,32 @@ export interface ServerStatus {
   events_seq: number
 }
 
+/** Which Chromes are open (apps/control/kas_control/chromes.py). */
+export interface ChromesInfo {
+  chrome: string | null // path of Chrome, null when not found
+  tv: { open: boolean; own_profile: boolean }
+  detector: { open: boolean; gpu_off: boolean | null }
+}
+
 export interface ControlState {
   ok: boolean
   env: string
   server_port: number
   server: ServerInfo
   status: ServerStatus | null
+  chromes: ChromesInfo
+}
+
+export interface OpenChromesResult {
+  ok: boolean
+  done: { tv?: string; detector?: string }
+  warnings: string[]
+}
+
+export interface StopResult {
+  ok: boolean
+  server: ServerInfo
+  detector: { closed: boolean; was_open: boolean; still_open: boolean }
 }
 
 /** One entry of the server's GET /events (Events.add in server.py). */
@@ -95,4 +115,5 @@ async function post<T>(path: string, body: object = {}): Promise<T> {
 
 export const startServer = (logOnly = false) =>
   post<{ ok: boolean; server: ServerInfo }>('/api/server/start', { log_only: logOnly })
-export const stopServer = () => post<{ ok: boolean; server: ServerInfo }>('/api/server/stop')
+export const stopServer = () => post<StopResult>('/api/server/stop')
+export const openChromes = () => post<OpenChromesResult>('/api/chromes/open')

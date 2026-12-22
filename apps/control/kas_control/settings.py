@@ -14,6 +14,8 @@ class Settings:
     server_port: int
     control_port: int
     data_dir: Path
+    chrome_tv_profile: Path | None = None   # None = the normal Chrome profile
+    chrome_detector_profile: Path | None = None
     root: Path = ROOT
 
     @property
@@ -29,6 +31,10 @@ class Settings:
         return f'http://127.0.0.1:{self.control_port}'
 
 
+def _profile(value) -> Path | None:
+    return Path(os.path.expanduser(value)) if value else None
+
+
 def read_settings(root: Path = ROOT) -> Settings:
     with open(root / 'settings.json') as f:
         s = json.load(f)
@@ -37,5 +43,7 @@ def read_settings(root: Path = ROOT) -> Settings:
         server_port=int(s['server_port']),
         control_port=int(s['control_port']),
         data_dir=(root / os.path.expanduser(s['data_dir'])).resolve(),
+        chrome_tv_profile=_profile(s.get('chrome_tv_profile')),
+        chrome_detector_profile=_profile(s.get('chrome_detector_profile')),
         root=root,
     )

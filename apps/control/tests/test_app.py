@@ -1,17 +1,25 @@
+import os
+import signal
+
 import pytest
 from fastapi.testclient import TestClient
 
 from conftest import wait_for
 from kas_control.app import create_app
+from kas_control.chromes import Chromes
 from kas_control.supervisor import Supervisor, answers_health
 
 
 @pytest.fixture
-def env(settings):
+def env(settings, fake_chrome):
     sup = Supervisor(settings, inhibit=False)
-    client = TestClient(create_app(settings, sup))
+    chromes = Chromes(settings, chrome=fake_chrome)
+    client = TestClient(create_app(settings, sup, chromes))
     yield settings, sup, client
     sup.stop()
+    chromes.close_detector()
+    for pid, _ in chromes.tv():
+        os.kill(pid, signal.SIGTERM)
 
 
 JSON = {'content-type': 'application/json'}
@@ -88,3 +96,24 @@ def test_placeholder_page(env):
     _, _, client = env
     r = client.get('/')
     assert r.status_code == 200 and 'Kid Ad Shield' in r.text
+
+
+def test_open_chromes_and_stop_closes_detector(env):
+    settings, sup, client = env
+    assert client.get('/api/state').json()['chromes']['detector']['open'] is False
+    assert client.post('/api/chromes/open', json={}).status_code == 200
+    assert wait_for(lambda: client.get('/api/state').json()['chromes']['detector']['open'])
+    ch = client.get('/api/state').json()['chromes']
+    assert ch['tv']['open'] and ch['detector']['gpu_off'] is True
+
+    sup.start()
+    r = client.post('/api/server/stop', json={}).json()
+    assert r['server']['state'] == 'stopped' and r['detector']['closed']
+    ch = client.get('/api/state').json()['chromes']
+    assert ch['detector']['open'] is False and ch['tv']['open'] is True   # the TV stays
+
+
+def test_open_chromes_needs_same_origin(env):
+    _, _, client = env
+    assert client.post('/api/chromes/open', content='{}', headers={'content-type': 'text/plain'}).status_code == 403
+    assert client.get('/api/state').json()['chromes']['tv']['open'] is False

@@ -4,7 +4,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 | # | Idea | Status | Added |
 |---|---|---|---|
-| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | In progress (step 5 of 8) | 2026-10-24 |
+| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | In progress (step 6 of 8) | 2026-10-24 |
 | 3 | [Add trivia questions from a phone](#3-add-trivia-questions-from-a-phone) | Idea, needs a spec decision | 2026-10-24 |
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
@@ -41,7 +41,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 2. Backend scaffold: `apps/control/` as a uv project, `control_port` in `settings.json`, `just control`. Supervises the server (start, stop, log-only), keeps the raw log, passes on status and events. Tests with pytest. *Done 2026-12-21:* the server writes straight into `logs/console-<time>.log` and runs in its own session, so it keeps covering if the control app quits or crashes; `control-server.json` in the data folder lets the next control app find it again and stop it. A server started from a terminal shows as "external" (Start refuses; it can't be stopped from the app).
 3. Dashboard scaffold: Vite + React + TypeScript in `apps/control/web/`, served by the backend; `just control` runs both in dev. Node 24 (installed on the ThinkPad through nvm, 2026-12-21). *Done 2026-12-21:* Vite's dev server on `control_port - 1` (dev 8795) passes `/api` on to the backend; `npm run build` writes `dist/`, which the backend serves; `just check` typechecks and builds it.
 4. Dashboard: server controls, detector and TV cards, lead, checklist, both logs. *Done 2026-12-21:* lead green from 3:00, amber from 1:00, red below (or at live, or TV ahead); a card's connection reads Slow after 3 s and Lost after 10 s; the checklist shows the hint for the first step not yet done; log-only is a one-off tick under Advanced; a new server session starts both logs over. What it decides lives in `web/src/logic.ts`, with Vitest tests.
-5. Chrome launching from the control app; Stop also closes the detector Chrome.
+5. Chrome launching from the control app; Stop also closes the detector Chrome. *Done 2026-12-21:* **Open the Chromes** (`kas_control/chromes.py`) uses the profiles and flags of `launch-chromes-ubuntu.sh` and finds each Chrome by its `--user-data-dir`. A Chrome with its own profile that's already open isn't opened again; the prod TV (normal profile) always gets a new window. It warns when the detector Chrome runs without `--disable-gpu`. Stop stops the server first, then asks the detector Chrome to quit (SIGTERM, a clean close); the TV Chrome is never closed. Finds Chrome as `google-chrome` or in `/Applications` (Mac).
 6. Install, check and release support for the control app; then the Ubuntu app-grid entry (`.desktop` + icon).
 7. Logo picture from the saved template.
 8. Docs: README "Easy start" (command lines under "Advanced"), SPEC section, CLAUDE.md. Then this idea moves to SPEC.

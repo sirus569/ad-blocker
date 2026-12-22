@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .chromes import Chromes
 from .settings import Settings
 from .supervisor import StartRefused, Supervisor
 
@@ -32,7 +33,7 @@ class StartBody(BaseModel):
     log_only: bool = False
 
 
-def create_app(settings: Settings, supervisor: Supervisor) -> FastAPI:
+def create_app(settings: Settings, supervisor: Supervisor, chromes: Chromes) -> FastAPI:
     app = FastAPI(title='Kid Ad Shield control', docs_url=None, redoc_url=None, openapi_url=None)
     own_origins = {settings.control_url, f'http://localhost:{settings.control_port}'}
 
@@ -49,7 +50,7 @@ def create_app(settings: Settings, supervisor: Supervisor) -> FastAPI:
         if server['state'] != 'running' and status is not None:
             server['state'] = 'external'   # a server we didn't start (a terminal) holds the port
         return {'ok': True, 'env': settings.env, 'server_port': settings.server_port,
-                'server': server, 'status': status}
+                'server': server, 'status': status, 'chromes': chromes.info()}
 
     @app.get('/api/events')
     def events(since: int = 0):
@@ -69,7 +70,16 @@ def create_app(settings: Settings, supervisor: Supervisor) -> FastAPI:
 
     @app.post('/api/server/stop', dependencies=[Depends(same_origin)])
     def stop():
-        return {'ok': True, 'server': supervisor.stop()}
+        # The kill switch: the server first (the TV uncovers), then the detector Chrome.
+        server = supervisor.stop()
+        return {'ok': True, 'server': server, 'detector': chromes.close_detector()}
+
+    @app.post('/api/chromes/open', dependencies=[Depends(same_origin)])
+    def open_chromes():
+        got = chromes.open()
+        if not got['ok']:
+            raise HTTPException(409, got['error'])
+        return got
 
     if (WEB_DIST / 'index.html').exists():
         app.mount('/', StaticFiles(directory=WEB_DIST, html=True), name='web')

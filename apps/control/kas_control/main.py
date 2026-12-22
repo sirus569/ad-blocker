@@ -11,6 +11,7 @@ import urllib.request
 import uvicorn
 
 from .app import create_app
+from .chromes import Chromes
 from .settings import read_settings
 from .supervisor import Supervisor
 
@@ -36,9 +37,11 @@ def main(argv=None):
         return 0
 
     supervisor = Supervisor(settings)
-    app = create_app(settings, supervisor)
+    chromes = Chromes(settings)
+    app = create_app(settings, supervisor, chromes)
     print(f'Kid Ad Shield control app ({settings.env}) on {url}', flush=True)
     print(f'Server: port {settings.server_port}, data folder {settings.data_dir}', flush=True)
+    print(f'Chrome: {chromes.chrome or "not found"}', flush=True)
     if supervisor.alive():
         print(f'Found the server already running (pid {supervisor.pid}); watching it.', flush=True)
     uvicorn.run(app, host='127.0.0.1', port=args.port, log_level='warning')
