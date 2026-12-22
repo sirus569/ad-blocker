@@ -92,6 +92,18 @@ export interface ConsolePage {
   lines: { seq: number; text: string }[]
 }
 
+/** A learned logo (the server's GET /template; learned in apps/extension/offscreen.js).
+ *  The mask holds pixel indexes (y * w + x) inside one corner of a cropW x cropH frame. */
+export interface LogoTemplate {
+  corner: 0 | 1 | 2 | 3 // 0 top left, 1 top right, 2 bottom left, 3 bottom right
+  w: number
+  h: number
+  cropW: number
+  cropH: number
+  mask: number[]
+  baseline: number
+}
+
 async function get<T>(path: string): Promise<T> {
   const r = await fetch(path)
   if (!r.ok) throw new Error(`${path}: ${r.status}`)
@@ -101,6 +113,8 @@ async function get<T>(path: string): Promise<T> {
 export const getState = () => get<ControlState>('/api/state')
 export const getEvents = (since: number) => get<EventsPage>(`/api/events?since=${since}`)
 export const getConsole = (since: number) => get<ConsolePage>(`/api/console?since=${since}`)
+export const getTemplate = (name: string) =>
+  get<{ ok: boolean; template?: LogoTemplate | null; error?: string }>(`/api/template?name=${encodeURIComponent(name)}`)
 
 async function post<T>(path: string, body: object = {}): Promise<T> {
   const r = await fetch(path, {

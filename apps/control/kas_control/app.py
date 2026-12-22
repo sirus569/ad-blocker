@@ -5,6 +5,7 @@ The dashboard only talks to this origin: the backend reads the server's
 things accept only same-origin JSON POSTs, so no other web page can press Stop.
 """
 import json
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -56,6 +57,12 @@ def create_app(settings: Settings, supervisor: Supervisor, chromes: Chromes) -> 
     def events(since: int = 0):
         got = fetch_json(f'{settings.server_url}/events?since={since}')
         return got if got is not None else {'ok': False, 'seq': since, 'events': []}
+
+    @app.get('/api/template')
+    def template(name: str):
+        # The learned logo for a program, for the dashboard's logo picture.
+        got = fetch_json(f'{settings.server_url}/template?name={urllib.parse.quote(name)}')
+        return got if got is not None else {'ok': False, 'error': 'server not answering'}
 
     @app.get('/api/console')
     def console(since: int = 0):

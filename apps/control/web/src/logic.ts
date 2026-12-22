@@ -1,6 +1,6 @@
 // What the dashboard concludes from the control app's state. Pure functions,
 // tested in logic.test.ts; the components only draw what these return.
-import type { ChromesInfo, ControlState, ServerInfo, ServerStatus } from './api'
+import type { ChromesInfo, ControlState, LogoTemplate, ServerInfo, ServerStatus } from './api'
 
 /** Lead at or above this covers a typical break whole (most run 2-3 min). */
 export const LEAD_GOOD_S = 180
@@ -136,4 +136,28 @@ export const isStatusLine = (text: string) => /^detector [✓✗]/.test(text)
 
 export function timeOfDay(unixS: number): string {
   return new Date(unixS * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+}
+
+export const CORNER_NAMES = ['top left', 'top right', 'bottom left', 'bottom right']
+
+export interface Rect { x: number; y: number; w: number; h: number }
+
+/** Where the template's corner sits in its frame (the extension's cornerRect). */
+export function cornerRect(t: LogoTemplate): Rect {
+  return { x: t.corner & 1 ? t.cropW - t.w : 0, y: t.corner & 2 ? t.cropH - t.h : 0, w: t.w, h: t.h }
+}
+
+/** An SVG path of the mask's pixels in corner coordinates, one rectangle per run along a row. */
+export function maskPath(t: LogoTemplate): string {
+  const on = new Set(t.mask)
+  const parts: string[] = []
+  for (let y = 0; y < t.h; y++) {
+    for (let x = 0; x < t.w; x++) {
+      if (!on.has(y * t.w + x)) continue
+      const start = x
+      while (x + 1 < t.w && on.has(y * t.w + x + 1)) x++
+      parts.push(`M${start} ${y}h${x - start + 1}v1h${-(x - start + 1)}z`)
+    }
+  }
+  return parts.join('')
 }

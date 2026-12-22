@@ -128,3 +128,14 @@ def test_quit_only_with_server_stopped(env):
     sup.stop()
     assert client.post('/api/quit', content='{}', headers={'content-type': 'text/plain'}).status_code == 403
     assert client.post('/api/quit', json={}).status_code == 200 and quits == [1]
+
+
+def test_template(env):
+    settings, sup, client = env
+    assert client.get('/api/template?name=ESPN').json()['ok'] is False   # server stopped
+    sup.start()
+    assert wait_for(lambda: answers_health(settings.server_url))
+    # A new data folder starts with the shipped templates; names go through the URL quoted.
+    t = client.get('/api/template', params={'name': 'NBC - WNBA'}).json()['template']
+    assert t['corner'] in (0, 1, 2, 3) and t['mask'] and t['cropW'] > t['w']
+    assert client.get('/api/template?name=nothing%20saved').json() == {'ok': True, 'template': None}

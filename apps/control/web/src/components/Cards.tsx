@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import type { ServerStatus } from '../api'
 import { CONNECTED_S, LOGO_LABEL, type Tone } from '../logic'
+import { LogoPicture } from './LogoPicture'
 
 function Row({ label, value, tone }: { label: string; value: ReactNode; tone?: Tone }) {
   return (
@@ -38,6 +39,7 @@ export function DetectorCard({ status }: { status: ServerStatus | null }) {
           </>
         )}
       </dl>
+      {d?.program && <LogoPicture program={d.program} logo={d.logo} />}
     </section>
   )
 }

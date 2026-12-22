@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ControlState, ServerInfo, ServerStatus } from './api'
-import { checklist, chromeLines, clock, isStatusLine, leadView, serverView } from './logic'
+import type { ControlState, LogoTemplate, ServerInfo, ServerStatus } from './api'
+import { checklist, chromeLines, clock, cornerRect, isStatusLine, leadView, maskPath, serverView } from './logic'
 
 const det = { ok: true, age_s: 0.5, capture_ok: true, channel: 'ESPN', program: 'MNF', logo: 'ok', at_live: true, paused: false }
 const tv = { ok: true, age_s: 0.5, channel: 'ESPN', at_live: false, paused: false, in_break: false }
@@ -73,4 +73,23 @@ describe('chromeLines', () => {
   it('detector with GPU on is red', () => expect(chromeLines(info(true, true, true, false))[1].tone).toBe('bad'))
   it('normal-profile TV is only informational', () =>
     expect(chromeLines(info(true, false, false, null))[0]).toMatchObject({ tone: 'off', text: 'Your normal Chrome is open' }))
+})
+
+describe('logo picture', () => {
+  const t = (over: Partial<LogoTemplate> = {}): LogoTemplate =>
+    ({ corner: 1, w: 120, h: 68, cropW: 480, cropH: 270, mask: [], baseline: 0.9, ...over })
+
+  it('places each corner like the extension does', () => {
+    expect(cornerRect(t({ corner: 0 }))).toEqual({ x: 0, y: 0, w: 120, h: 68 })
+    expect(cornerRect(t({ corner: 1 }))).toEqual({ x: 360, y: 0, w: 120, h: 68 })
+    expect(cornerRect(t({ corner: 2 }))).toEqual({ x: 0, y: 202, w: 120, h: 68 })
+    expect(cornerRect(t({ corner: 3 }))).toEqual({ x: 360, y: 202, w: 120, h: 68 })
+  })
+
+  it('joins runs along a row and keeps rows apart', () => {
+    // Row 0: x 2-4 and x 7; row 1: x 0; the last pixel of row 0 doesn't run into row 1.
+    const m = t({ w: 10, h: 3, mask: [2, 3, 4, 7, 9, 10] })
+    expect(maskPath(m)).toBe('M2 0h3v1h-3zM7 0h1v1h-1zM9 0h1v1h-1zM0 1h1v1h-1z')
+    expect(maskPath(t())).toBe('')
+  })
 })

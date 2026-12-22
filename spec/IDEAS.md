@@ -4,7 +4,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 | # | Idea | Status | Added |
 |---|---|---|---|
-| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | In progress (step 7 of 8) | 2026-10-24 |
+| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | In progress (step 8 of 8) | 2026-10-24 |
 | 3 | [Add trivia questions from a phone](#3-add-trivia-questions-from-a-phone) | Idea, needs a spec decision | 2026-10-24 |
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
@@ -43,7 +43,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 4. Dashboard: server controls, detector and TV cards, lead, checklist, both logs. *Done 2026-12-21:* lead green from 3:00, amber from 1:00, red below (or at live, or TV ahead); a card's connection reads Slow after 3 s and Lost after 10 s; the checklist shows the hint for the first step not yet done; log-only is a one-off tick under Advanced; a new server session starts both logs over. What it decides lives in `web/src/logic.ts`, with Vitest tests.
 5. Chrome launching from the control app; Stop also closes the detector Chrome. *Done 2026-12-21:* **Open the Chromes** (`kas_control/chromes.py`) uses the profiles and flags of `launch-chromes-ubuntu.sh` and finds each Chrome by its `--user-data-dir`. A Chrome with its own profile that's already open isn't opened again; the prod TV (normal profile) always gets a new window. It warns when the detector Chrome runs without `--disable-gpu`. Stop stops the server first, then asks the detector Chrome to quit (SIGTERM, a clean close); the TV Chrome is never closed. Finds Chrome as `google-chrome` or in `/Applications` (Mac).
 6. Install, check and release support for the control app; then the Ubuntu app-grid entry (`.desktop` + icon). *Done 2026-12-21:* install builds the dashboard and runs the checks in staging, then makes the virtualenv in the release's final folder; the icon (`apps/control/icon.svg`) runs `kas-control --open`, which starts the control app if needed and opens the dashboard in a Chrome `--app` window. **Quit the control app** (Advanced, only with the server stopped) and install's automatic quit use `POST /api/quit`. `just prod-control` = the icon. Tested end to end on a scratch prefix (install, refuse while the server runs, quit, install a release without the control app, rollback).
-7. Logo picture from the saved template.
+7. Logo picture from the saved template. *Done 2026-12-21:* the Detector card fetches the program's template through `GET /api/template?name=` (passed on to the server's `/template`) whenever the program or the logo state changes, and draws the frame with the logo's corner outlined plus that corner enlarged, the watched pixels in white. A program with no saved template says "No logo learned yet".
 8. Docs: README "Easy start" (command lines under "Advanced"), SPEC section, CLAUDE.md. Then this idea moves to SPEC.
 Later, if wanted: a first-time setup screen (Chrome 116+ found, extension path, detector profile).
 
