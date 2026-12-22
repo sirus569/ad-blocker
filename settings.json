@@ -1,6 +1,7 @@
 {
   "env": "dev",
   "server_port": 8797,
+  "control_port": 8796,
   "data_dir": "data",
   "chrome_tv_profile": "~/.chrome-dev-tv",
   "chrome_detector_profile": "~/.chrome-dev-detector"

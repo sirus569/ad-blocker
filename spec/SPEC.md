@@ -157,6 +157,7 @@ The TV always runs an installed release (prod); the git checkout is dev. Each co
 |---|---|---|
 | `env` | `prod` | `dev` |
 | `server_port` | 8787 | 8797 |
+| `control_port` | 8786 | 8796 |
 | `data_dir` | `~/.local/share/kid-ad-shield/data` | `data` (relative to the repo) |
 | `chrome_tv_profile` | null (the normal profile) | `~/.chrome-dev-tv` |
 | `chrome_detector_profile` | `~/.chrome-detector` | `~/.chrome-dev-detector` |
@@ -172,7 +173,7 @@ Prod lives outside the repo, so nothing done in the repo (edits, `git clean`, se
   installs.log          one line per install or rollback
 ```
 
-- **`just check`** (`scripts/check.py`): Python and shell syntax, JSON files parse, the two `settings.json` files agree, extension JavaScript with `node --check` when Node is installed, and a smoke test that starts the server on a free port with a temporary data folder and checks `/health`, the seeded templates, `/status` and `/events`.
+- **`just check`** (`scripts/check.py`): Python and shell syntax, JSON files parse, the two `settings.json` files agree, extension JavaScript with `node --check` when Node is installed, and a smoke test that starts the server on a free port with a temporary data folder and checks `/health`, the seeded templates, `/status` and `/events`; then the control app's tests (`apps/control/`, pytest through `uv run --frozen`, skipped without uv).
 - **`just release X.Y.Z`** (`scripts/release.py`, either laptop): refuses unless on a clean `main` with a new tag and passing checks; sets the version in `manifest.json`, commits `Release X.Y.Z`, tags `vX.Y.Z` and pushes `main` and the tag (`--no-push` to skip).
 - **`just install vX.Y.Z`** (`scripts/install.py`, the home theater laptop): fetches tags, unpacks the tag with `git archive` next to the releases, refuses if its manifest version differs from the tag, writes the prod `settings.json` files, runs the tag's own `check.py`, then moves it into `releases/` and switches `current` (an atomic link swap) and replaces `extension/`. The extension gets a plain folder of its own, not a path through the link, so Chrome's Reload always loads the release in use. Keeps the 3 most recently used releases. Refuses while anything answers on port 8787, so a game never runs on half-changed files.
 - **`just rollback [VERSION]`**: the same switch back to the previous (or a given) release on disk. **`just releases`** lists them and the history.

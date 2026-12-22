@@ -8,6 +8,7 @@
 - The root settings.json and the extension's settings.json agree.
 - Smoke test: starts server.py on a free port with a temporary data folder,
   checks /health, the seeded logo templates, /status and /events, then stops it.
+- The control app's tests (apps/control, pytest through uv; skipped without uv).
 
 Exits non-zero on the first kind of failure it finds. Standard library only.
 """
@@ -36,7 +37,9 @@ def rel(p):
 
 
 def check_python():
-    for p in sorted(glob.glob(os.path.join(ROOT, 'apps/server/*.py')) + glob.glob(os.path.join(ROOT, 'scripts/*.py'))):
+    for p in sorted(glob.glob(os.path.join(ROOT, 'apps/server/*.py')) + glob.glob(os.path.join(ROOT, 'scripts/*.py'))
+                    + [p for p in glob.glob(os.path.join(ROOT, 'apps/control/**/*.py'), recursive=True)
+                       if '/.venv/' not in p]):
         try:
             with open(p) as f:
                 compile(f.read(), p, 'exec')   # syntax only; writes no .pyc
@@ -63,7 +66,7 @@ def check_settings():
             ext = json.load(f)
     except (OSError, ValueError):
         return   # already reported by check_json
-    for key in ('env', 'server_port', 'data_dir', 'chrome_tv_profile', 'chrome_detector_profile'):
+    for key in ('env', 'server_port', 'control_port', 'data_dir', 'chrome_tv_profile', 'chrome_detector_profile'):
         if key not in root:
             fail(f'settings.json: missing "{key}"')
     for key in ('env', 'server_port'):
@@ -133,9 +136,22 @@ def smoke_test():
             print('  server output:\n    ' + '\n    '.join(out.strip().splitlines()))
 
 
+def control_tests():
+    uv = shutil.which('uv')
+    if not uv:
+        print('  skip control app tests (uv not installed)')
+        return
+    r = subprocess.run([uv, 'run', '--frozen', '--project', 'apps/control', 'pytest', '-q'],
+                       cwd=ROOT, capture_output=True, text=True)
+    if r.returncode:
+        fail('control app tests:\n    ' + '\n    '.join((r.stdout + r.stderr).strip().splitlines()[-30:]))
+    else:
+        print('  ' + (r.stdout.strip().splitlines() or [''])[-1])
+
+
 def main():
     print(f'Checking {ROOT}')
-    for step in (check_python, check_json, check_settings, check_shell, check_js, smoke_test):
+    for step in (check_python, check_json, check_settings, check_shell, check_js, smoke_test, control_tests):
         print(f'- {step.__name__.replace("_", " ")}')
         step()
     if failures:

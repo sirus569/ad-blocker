@@ -42,6 +42,7 @@ LOG = os.path.join(PREFIX, 'installs.log')
 KEEP = 3   # releases kept on disk (the one in use always stays)
 
 PROD_PORT = 8787
+PROD_CONTROL_PORT = 8786
 
 
 def prod_settings():
@@ -49,6 +50,7 @@ def prod_settings():
     return {
         'env': 'prod',
         'server_port': PROD_PORT,
+        'control_port': PROD_CONTROL_PORT,
         'data_dir': DATA,
         'chrome_tv_profile': None,                       # your normal Chrome profile
         'chrome_detector_profile': '~/.chrome-detector',

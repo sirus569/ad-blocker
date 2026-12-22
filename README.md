@@ -42,17 +42,18 @@ The TV always runs an **installed release** (prod), never the code you're editin
 | What | A release tag, installed by `just install` | This git checkout |
 | Where | `~/.local/share/kid-ad-shield/` (`current/` = the release in use, `extension/`, `data/`) | The repo |
 | Server port | 8787 | 8797 |
+| Control app port | 8786 | 8796 |
 | Data (DB, logs, learned logos) | `~/.local/share/kid-ad-shield/data/` | `data/` in the repo |
 | Chrome profiles | TV: your normal profile. Detector: `~/.chrome-detector` | `~/.chrome-dev-tv`, `~/.chrome-dev-detector` |
 | Extension | Loaded from `~/.local/share/kid-ad-shield/extension/` | Loaded from `apps/extension/`; its popup says **Kid Ad Shield (DEV)** |
 
 Dev never reaches prod: other ports, other data, other Chrome profiles, so you can work on the home theater laptop while a game is on. Only `just install` and `just rollback` change prod. Both refuse while the prod server is running.
 
-**Tools:** Python 3, git, Chrome 116+, and [`just`](https://just.systems). Install `just` with `uv tool install rust-just` (after `curl -LsSf https://astral.sh/uv/install.sh | sh`), `sudo apt install just` on Ubuntu, or `brew install just` on Mac. Node (optional) lets `just check` also check the extension's JavaScript.
+**Tools:** Python 3, git, Chrome 116+, and [`just`](https://just.systems). Install `just` with `uv tool install rust-just` (after `curl -LsSf https://astral.sh/uv/install.sh | sh`), `sudo apt install just` on Ubuntu, or `brew install just` on Mac. [uv](https://docs.astral.sh/uv/) also runs the control app (`apps/control/`, in progress) and its tests. Node 24 (e.g. `nvm install 24`) builds its dashboard and lets `just check` also check the extension's JavaScript.
 
 ### Releasing and installing
 
-1. Work on a branch; `just check` runs syntax checks and a server smoke test. Merge into `main`.
+1. Work on a branch; `just check` runs syntax checks, a server smoke test and the control app's tests. Merge into `main`.
 2. `just release 2.3.0` (on either laptop, from a clean `main`): checks, bumps the version in `apps/extension/manifest.json`, tags `v2.3.0` and pushes.
 3. On the home theater laptop, with the prod server stopped: `git pull`, then `just install v2.3.0`. It unpacks the tag into `~/.local/share/kid-ad-shield/releases/2.3.0/`, writes the prod settings, runs the checks again, and switches `current`. From the Mac: `ssh <home theater laptop> 'cd <repo> && just install v2.3.0'`.
 4. In **both** prod Chromes: `chrome://extensions` → Kid Ad Shield → **Reload**.
@@ -62,6 +63,7 @@ Dev never reaches prod: other ports, other data, other Chrome profiles, so you c
 ### Working in dev
 
 - `just server` runs the dev server (flags pass through: `just server --log-only`, `just server --fake-break +30 +90 tv`).
+- `just control` runs the dev control app (in progress, no dashboard yet): http://127.0.0.1:8796. It starts and stops the dev server and passes on its status (`/api/state`, `/api/events`, `/api/console`).
 - `just chromes` opens the dev TV and detector Chromes in their own profiles. The first time, sign into YouTube TV in each and load the extension from `apps/extension/` (see [One-time setup](#one-time-setup)).
 - Dev review page: http://127.0.0.1:8797/review.
 

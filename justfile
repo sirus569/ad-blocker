@@ -13,11 +13,15 @@ default:
 server *FLAGS:
     python3 apps/server/server.py {{FLAGS}}
 
+# Dev control app (port 8796): starts and watches the dev server; open http://127.0.0.1:8796
+control *FLAGS:
+    uv run --project apps/control kas-control {{FLAGS}}
+
 # Dev TV and detector Chromes, in their own dev profiles (Ubuntu)
 chromes:
     bash scripts/launch-chromes-ubuntu.sh
 
-# Syntax checks and a server smoke test
+# Syntax checks, a server smoke test and the control app's tests
 check:
     python3 scripts/check.py
 
