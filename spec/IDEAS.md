@@ -1,10 +1,9 @@
 # Kid Ad Shield: ideas (running list)
 
-Ideas to build later. Nothing here is built unless its status says so. When one is built, move what it does into `SPEC.md` and remove it from here. Numbers stay fixed, so a gap is an idea that has been built (2: shorter trivia rounds, 4: moon countdown, 7: countdown ring and scenes, 8: dev and prod installs; all in `SPEC.md`).
+Ideas to build later. Nothing here is built unless its status says so. When one is built, move what it does into `SPEC.md` and remove it from here. Numbers stay fixed, so a gap is an idea that has been built (1: control app, 2: shorter trivia rounds, 4: moon countdown, 7: countdown ring and scenes, 8: dev and prod installs; all in `SPEC.md`).
 
 | # | Idea | Status | Added |
 |---|---|---|---|
-| 1 | [Control app for non-technical users](#1-control-app-for-non-technical-users) | Planned, waiting on answers | 2026-10-24 |
 | 3 | [Add trivia questions from a phone](#3-add-trivia-questions-from-a-phone) | Idea, needs a spec decision | 2026-10-24 |
 | 5 | [Test the overlay without a live stream](#5-test-the-overlay-without-a-live-stream) | Planned, answers in | 2026-10-25 |
 | 6 | [Uncover button on the cover](#6-uncover-button-on-the-cover) | Planned, answers in | 2026-10-25 |
@@ -12,52 +11,11 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 ---
 
-## 1. Control app for non-technical users
-
-**Goal:** one icon to start everything, and one screen that shows whether it's working, so nobody needs a Terminal.
-
-**Approach:** `apps/control/control.py` (Python standard library only, like `server.py`) on `127.0.0.1:8786`. It starts `server.py` as a child process, launches both Chromes, and serves a dashboard page that opens in a Chrome `--app` window (no tabs or address bar). Same code on Mac and Ubuntu. Rejected: Tkinter (Ubuntu needs `python3-tk`; old Tk on the Mac), Electron/Qt (big dependencies, packaging and signing).
-
-**Dashboard:**
-- **Server:** Running / Stopped, **Start**, big red **Stop** (= the kill switch, like Ctrl+C today). Log-only mode under "Advanced".
-- **Launch Chromes:** opens TV Chrome and detector Chrome with the same flags and the same "already running without `--disable-gpu`" warning as `scripts/launch-chromes-ubuntu.sh`.
-- **Detector card:** connected (seconds since last report), capture running, channel, program, logo (Learning / Found / None).
-- **Logo picture:** a 16:9 outline with the chosen corner highlighted and the learned mask pixels drawn in place, from the saved template (`GET /template?name=<program>`: `corner`, `w`, `h`, `cropW`, `cropH`, `mask`).
-- **TV card:** connected, channel, "at live" / "channel mismatch" warnings, covered right now.
-- **Lead:** large "4:32 ahead", green / amber / red, with "pause the TV to rebuild it" when low.
-- **Checklist:** the README's "Each time" steps tick green as the server confirms them. **Start capture** (detector popup) and **Start** (TV popup) stay manual: Chrome allows tab capture only after a real click on the extension.
-- **Log, two tabs:** *Pretty* (plain events: "Commercial started at 1:05:03", "Back to the game (2 min 20 s)", "Learned the ESPN logo", red error cards) and *Raw* (everything `server.py` prints, with a toggle to hide the 5 s status line). The raw log of each session is also saved to the data folder's `logs/console-<time>.log`.
-
-**Changes to existing code:**
-- `server.py`: add `GET /status` (detector, TV, lead, breaks as JSON). Today this exists only inside the printed status line.
-- Run the server as `python3 -u`: most `print` calls don't flush, so piped output would arrive late.
-- Endpoints in `control.py` that start or stop processes accept only same-origin JSON POSTs (like the review API), so a web page can't stop the server.
-- Keep `scripts/launch-chromes-ubuntu.sh` as a fallback.
-- README: "Easy start" section, command-line steps under "Advanced". SPEC: new section.
-
-**Phases:**
-1. `control.py` + `/status` + dashboard (start/stop, launch, status cards, both logs). Test on Ubuntu with the real Chromes and `--fake-break`.
-2. Logo picture from the saved template.
-3. Desktop launchers: Ubuntu app-grid entry (`.desktop` + icon, via an install script) and a Mac `Kid Ad Shield.app`.
-4. *(optional)* Live detector thumbnail like the debug page: the extension posts a small JPEG to the server every few seconds while the dashboard is open (extension change + server endpoint).
-5. First-time setup screen: Chrome 116+ found, copy the extension path, create and color the detector profile, Mac Spaces setting.
-
-**Limits:** on Wayland (Ubuntu default) the app can't position windows; the TV window is still dragged to the TV. Macs don't ship Python 3 (first run prompts for Apple's Command Line Tools). An unsigned `.app` must be allowed once in System Settings → Privacy & Security. Mac parts can't be tested on the Ubuntu laptop.
-
-**Open questions** (recommended answer first):
-1. Closing the dashboard window: **stops the server** after a 10 s grace (a reload doesn't count) / server keeps running until Stop.
-2. Stop button: **leaves both Chromes open** / also closes the detector Chrome.
-3. Live thumbnail (phase 4): **skip for now** / include.
-4. Mac: tested on a real Mac with an unsigned `.app` / Ubuntu only for now.
-5. Log-only mode: **under "Advanced"** / on the main screen.
-
----
-
 ## 3. Add trivia questions from a phone
 
 **Goal:** during a game, open a page on a phone, type a question (answer optional), and have it asked next.
 
-**Conflicts with the spec:** SPEC §1 says the server "binds to `127.0.0.1` only" and "No phone remote" (the old one was removed), and §8 lists "Phone remote; LAN access" as non-goals. A phone reaches the laptop over Wi-Fi, so these must be relaxed for this one purpose.
+**Conflicts with the spec:** SPEC §1 says the server "binds to `127.0.0.1` only" and "No phone remote" (the old one was removed), and §11 lists "phone remote, LAN or cloud access" as non-goals. A phone reaches the laptop over Wi-Fi, so these must be relaxed for this one purpose.
 
 **Proposed design:**
 - Main server stays on `127.0.0.1`. A **separate small listener** on the home network (e.g. port 8789) serves only the add-question page and its POST. It can't cover, uncover, stop, or read anything else.
@@ -113,7 +71,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 - A small **Uncover now** pill on the cover, in the top right corner (the recap cards use the bottom). Clicking it does exactly what the popup's Uncover now does.
 - It appears only when the mouse moves over the cover and fades out after ~3 s without movement, like video player controls. Kids watching on the TV without the mouse never see it.
 - Then fast forward with YouTube TV's scrubber or keys. If you land in the next break, it covers as usual; going back into the skipped break won't re-cover it (already true for Uncover now).
-- **Spec:** SPEC §1 says the extension never seeks. That still holds: the button only uncovers, and the fast forward is done by you with the player's own controls. Reword the §8 non-goal "skipping or seeking past ads" to say *the extension* doesn't skip or seek.
+- **Spec:** SPEC §1 says the extension never seeks. That still holds: the button only uncovers, and the fast forward is done by you with the player's own controls. Reword the §11 non-goal "skipping or seeking past ads" to say *the extension* doesn't skip or seek.
 - **Lead:** each fast-forwarded break uses up lead equal to the time skipped (lead 4:30, skip a 2:30 break → lead 2:00). At ~0 the TV is at live and nothing gets covered ahead of time. Say so in README.
 - Update README (Behavior notes) and SPEC (popup Uncover now section). Check live: mouse-over shows the button, it hides again, click uncovers, fast forward past the break, next break still covers.
 
@@ -129,7 +87,7 @@ Ideas to build later. Nothing here is built unless its status says so. When one 
 
 **Goal:** when the TV is watching a recording, or is more than 45 min behind, jump over each break instead of covering it. The TV lands where the curtain would have been opening (a few seconds before the game is back), and a faint **» » » »** shows in the bottom-right corner for 2 s so you know it skipped.
 
-**Conflicts with the spec:** SPEC §1 is a hard rule: "Never skip, block, seek past, or speed up ads ... never call the YouTube player's `seekTo`, `seekBy` ...". `page-probe.js` and `content.js` both say they never seek, README line 1 says "Never skips ads", and §8 lists "skipping or seeking past ads" as a non-goal. Idea 6 also leans on "the extension never seeks". All of these must be reworded to: *never seeks during live events; during replays (a recording, or 45+ min behind live) it may seek forward over a break whose end is known*. Covering stays exactly as it is everywhere else.
+**Conflicts with the spec:** SPEC §1 is a hard rule: "Never skip, block, seek past, or speed up ads ... never call the YouTube player's `seekTo`, `seekBy` ...". `page-probe.js` and `content.js` both say they never seek, README line 1 says "Never skips ads", and §11 lists "skipping or seeking ads" as a non-goal. Idea 6 also leans on "the extension never seeks". All of these must be reworded to: *never seeks during live events; during replays (a recording, or 45+ min behind live) it may seek forward over a break whose end is known*. Covering stays exactly as it is everywhere else.
 
 **When it fast-forwards** (all must hold, checked every 250 ms tick like the cover decision):
 - Cover mode, running, server healthy, a fresh `ref` (same gates as covering).

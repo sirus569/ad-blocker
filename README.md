@@ -6,7 +6,23 @@ Covers the TV and mutes it during commercials in live YouTube TV (and labeled ad
 
 - **Detector Chrome** (laptop screen, muted, ~5 min ahead) watches its own video for the channel logo to disappear and logs each break by content timestamp (YouTube's player reports the same timestamp for the same moment in any window). The detector runs inside the extension, using tab capture; no screen recording.
 - **TV Chrome** (on the TV, behind) covers and mutes when the content it's showing falls inside a logged break.
-- **`server.py`** (laptop terminal) connects the two: it stores the breaks and tells each side what it needs. Stop it and the TV uncovers and does nothing.
+- **`server.py`** connects the two: it stores the breaks and tells each side what it needs. Stop it and the TV uncovers and does nothing.
+- **The control app** (the **Kid Ad Shield** icon on Ubuntu) starts and stops the server, opens both Chromes, and shows on one screen whether everything is working. Everything it does can also be done from a terminal (see [Advanced: from a terminal](#advanced-from-a-terminal)).
+
+## Easy start
+
+After the [one-time setup](#one-time-setup), on the home theater laptop (Ubuntu):
+
+1. Laptop lid **open**, TV connected.
+2. Click the **Kid Ad Shield** icon in the app grid. The dashboard opens in its own window.
+3. Press **Start**, then **Open the Chromes**.
+4. Follow the **Getting ready** checklist on the dashboard. It ticks each step as it sees it happen and shows what to do next:
+   - In the **detector Chrome** (laptop screen): tune to the channel, set quality to the lowest, keep the window visible. Open the extension popup, pick the **Program** (**New program…** the first time, e.g. `NBC SNF`), and press **Start capture**.
+   - Wait for **Logo found** (instant for a program you've watched before, about 90 s of normal play for a new one). The Detector card then shows the logo it learned, so you can see it picked the right thing.
+   - Drag the **TV Chrome** window to the TV, tune to the same channel, open the extension popup and press **Start**. Fullscreen, **pause about 5 min** to build the lead, then play. Don't press "Live".
+5. The **Lead** panel turns green at 3:00 ahead. Change channels on the TV only; the detector follows.
+
+**Stop** is the kill switch: the TV uncovers at once and the detector Chrome closes. Closing the dashboard window does **not** stop anything; click the icon again to get it back. The **Log** shows each commercial in plain words (**Raw** shows everything the server prints). Log-only mode (detect without covering) and **Quit the control app** are under **Advanced**.
 
 ## Project layout
 
@@ -15,6 +31,8 @@ apps/                   one folder per app, each runs on its own
   server/               server.py, db.py, review.html, trivia.json,
                         templates/ (the logo templates a new data folder starts with)
   extension/            the Chrome extension, with its own settings.json
+  control/              the control app: kas_control/ (FastAPI backend, uv),
+                        web/ (React + TypeScript dashboard, Vite), icon.svg
 scripts/                things you run by hand (also through `just`)
   launch-chromes-ubuntu.sh   starts the TV and detector Chromes on Ubuntu
   check.py              syntax checks and a server smoke test
@@ -42,19 +60,20 @@ The TV always runs an **installed release** (prod), never the code you're editin
 | What | A release tag, installed by `just install` | This git checkout |
 | Where | `~/.local/share/kid-ad-shield/` (`current/` = the release in use, `extension/`, `data/`) | The repo |
 | Server port | 8787 | 8797 |
+| Control app port | 8786 | 8796 |
 | Data (DB, logs, learned logos) | `~/.local/share/kid-ad-shield/data/` | `data/` in the repo |
 | Chrome profiles | TV: your normal profile. Detector: `~/.chrome-detector` | `~/.chrome-dev-tv`, `~/.chrome-dev-detector` |
 | Extension | Loaded from `~/.local/share/kid-ad-shield/extension/` | Loaded from `apps/extension/`; its popup says **Kid Ad Shield (DEV)** |
 
-Dev never reaches prod: other ports, other data, other Chrome profiles, so you can work on the home theater laptop while a game is on. Only `just install` and `just rollback` change prod. Both refuse while the prod server is running.
+Dev never reaches prod: other ports, other data, other Chrome profiles, so you can work on the home theater laptop while a game is on. Only `just install` and `just rollback` change prod. Both refuse while the prod server is running; a prod control app with the server stopped is closed for them (open it again from its icon).
 
-**Tools:** Python 3, git, Chrome 116+, and [`just`](https://just.systems). Install `just` with `uv tool install rust-just` (after `curl -LsSf https://astral.sh/uv/install.sh | sh`), `sudo apt install just` on Ubuntu, or `brew install just` on Mac. Node (optional) lets `just check` also check the extension's JavaScript.
+**Tools:** Python 3, git, Chrome 116+, and [`just`](https://just.systems). Install `just` with `uv tool install rust-just` (after `curl -LsSf https://astral.sh/uv/install.sh | sh`), `sudo apt install just` on Ubuntu, or `brew install just` on Mac. [uv](https://docs.astral.sh/uv/) also runs the control app (`apps/control/`) and its tests. Node 24 (e.g. `nvm install 24`) builds its dashboard and lets `just check` also check the extension's JavaScript. `just install` needs both on the home theater laptop.
 
 ### Releasing and installing
 
-1. Work on a branch; `just check` runs syntax checks and a server smoke test. Merge into `main`.
+1. Work on a branch; `just check` runs syntax checks, a server smoke test and the control app's tests. Merge into `main`.
 2. `just release 2.3.0` (on either laptop, from a clean `main`): checks, bumps the version in `apps/extension/manifest.json`, tags `v2.3.0` and pushes.
-3. On the home theater laptop, with the prod server stopped: `git pull`, then `just install v2.3.0`. It unpacks the tag into `~/.local/share/kid-ad-shield/releases/2.3.0/`, writes the prod settings, runs the checks again, and switches `current`. From the Mac: `ssh <home theater laptop> 'cd <repo> && just install v2.3.0'`.
+3. On the home theater laptop, with the prod server stopped: `git pull`, then `just install v2.3.0`. It unpacks the tag into `~/.local/share/kid-ad-shield/releases/2.3.0/`, writes the prod settings, builds the control app's dashboard, runs the checks again, sets up the control app's Python environment, and switches `current`. On Ubuntu it also adds **Kid Ad Shield** to the app grid (`~/.local/share/applications/kid-ad-shield.desktop`): it opens the dashboard, starting the control app if needed (`just prod-control` does the same). From the Mac: `ssh <home theater laptop> 'cd <repo> && just install v2.3.0'`.
 4. In **both** prod Chromes: `chrome://extensions` → Kid Ad Shield → **Reload**.
 
 `just releases` lists what's installed; `just rollback` goes back to the previous release (`just rollback 2.2.0` to a given one). The last 3 releases stay on disk. Prod data is never touched by an install.
@@ -62,6 +81,7 @@ Dev never reaches prod: other ports, other data, other Chrome profiles, so you c
 ### Working in dev
 
 - `just server` runs the dev server (flags pass through: `just server --log-only`, `just server --fake-break +30 +90 tv`).
+- `just control` runs the dev control app: open **http://127.0.0.1:8795**, the dashboard (server Start / Stop, Open the Chromes, detector and TV cards, lead, checklist, Pretty and Raw logs) with hot reload. Its Stop also closes the dev detector Chrome (`apps/control/web/`, Vite + React + TypeScript). Its backend is on 8796 (`/api/state`, `/api/events`, `/api/console`, `/api/template`) and also serves the last `npm run build`. The first run does `npm ci`; Node comes from PATH or nvm.
 - `just chromes` opens the dev TV and detector Chromes in their own profiles. The first time, sign into YouTube TV in each and load the extension from `apps/extension/` (see [One-time setup](#one-time-setup)).
 - Dev review page: http://127.0.0.1:8797/review.
 
@@ -82,15 +102,19 @@ Elsewhere in this README, "Option" means Alt on Ubuntu.
 
 ## One-time setup
 
-1. **Install prod:** `just install v<latest>` (see [Releasing and installing](#releasing-and-installing); `git tag` lists the releases). The server needs only Python 3 (no packages); start it with `just prod-server`.
-2. **Detector Chrome profile:** start it with the command for your system in [Mac and Ubuntu](#mac-and-ubuntu). Sign into YouTube TV in it (skip Chrome sync).
+1. **Install prod:** `just install v<latest>` (see [Releasing and installing](#releasing-and-installing); `git tag` lists the releases). It needs uv and Node 24 (see **Tools** above) and adds the **Kid Ad Shield** icon to the app grid. The server itself needs only Python 3 (no packages).
+2. **Detector Chrome profile:** start it with **Open the Chromes** on the dashboard, or the command for your system in [Mac and Ubuntu](#mac-and-ubuntu). Sign into YouTube TV in it (skip Chrome sync).
    - **Make it look different:** in the detector Chrome only, open `chrome://settings/manageProfile`, name it **DETECTOR – GPU off** and pick a loud theme color (e.g. red). It stays with that profile, so the TV Chrome keeps the normal look. Tab capture records only the page, not Chrome's toolbar, so this doesn't affect detection.
    - **Check the GPU is off:** open `chrome://gpu` in each Chrome. Detector = "Software only, hardware acceleration unavailable"; TV = "Hardware accelerated". If the detector shows hardware accelerated, it was already running without `--disable-gpu`: quit all its windows and start it again.
 3. **Load the extension in both Chromes:** `chrome://extensions` → Developer mode → Load unpacked → `~/.local/share/kid-ad-shield/extension/` (press Ctrl+H in the folder picker to see hidden folders). Pin it. Needs Chrome 116 or newer. For dev Chromes, load `apps/extension/` from the repo instead.
 4. **Set modes in the extension popup:** TV Chrome = **Cover**, detector Chrome = **Reporter**.
 5. **macOS only:** System Settings → Desktop & Dock → "Displays have separate Spaces" **on**.
 
-## Each time
+## Advanced: from a terminal
+
+Everything the control app does, by hand. Use this on the Mac, or when the control app isn't there. Don't mix the two: a server started here shows on the dashboard as **Running outside the control app**, and only Ctrl+C here stops it.
+
+### Each time
 
 1. Laptop lid **open**, TV connected.
 2. `just prod-server` (it also keeps the display awake).
@@ -103,7 +127,7 @@ Change channels on the TV only; the detector follows.
 
 ## Controls
 
-- **Kill switch:** Ctrl+C on the server (`just prod-server`). TV uncovers within ~2 s.
+- **Kill switch:** **Stop** on the dashboard, or Ctrl+C on the server (`just prod-server`). TV uncovers within ~2 s.
 - **Start / Stop (TV Chrome popup):** Stop uncovers at once and stops all server contact; Start resumes. It remembers the choice across restarts.
 - **Manual cover:** popup buttons **Cover now** / **Uncover now** (TV Chrome), or click the video and press Option+Shift+K. Both work without the server. The shortcut only works when the TV page has keyboard focus, so the buttons are more reliable. **Uncover now** during a detected break dismisses that break for good; during a labeled ad it stays off until that ad's label goes away. In fullscreen, move the mouse to the top of the TV screen to reach the toolbar.
 - **Diagnostics:** Option+Shift+D prints ad-looking page elements to the console.
@@ -173,10 +197,14 @@ just prod-server --log-only
 
 ## Troubleshooting
 
+The dashboard's cards say the same as the server's status line (`detector ✓  tv ✓`): **Lost** or **Not connected** there is `✗` here.
+
 | Symptom | Check |
 |---|---|
 | Netflix never covers | Popup on the Netflix tab says "Screen is not covered" during an ad? Pressed **Start**? Server running? Reloaded the tab after loading the extension? If all yes, Netflix may have renamed its label: run `research/netflix/netflix-ad-recorder.js` during a break. |
 | `tv ✗` | TV tab open on tv.youtube.com? Mode = Cover? Reload tab after extension reloads. Popup title says **(DEV)**? Then that Chrome has the dev extension, which talks to the dev server: load the one in `~/.local/share/kid-ad-shield/extension/` instead. |
+| Dashboard says "Detector Chrome: Open WITHOUT GPU off" | Close every detector Chrome window, then **Open the Chromes** again. |
+| Dashboard won't open | Run `just prod-control` in a terminal and read what it prints. |
 | `detector ✗` | Detector Chrome open and playing? Mode = Reporter? Badge says OK? If not, click the icon to restart capture. |
 | `logo none` / `logo learning` | Wait ~90 s. If it stays `none`, open the debug page and check the mask; try Relearn during normal play. |
 | Never covers | Run `just prod-server --log-only` first and check that breaks are logged; check the debug page shows the video crop. |
